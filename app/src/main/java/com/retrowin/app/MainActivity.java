@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -32,7 +31,6 @@ public class MainActivity extends Activity {
 
     private static final int BG = Color.rgb(8, 10, 14);
     private static final int PANEL = Color.rgb(18, 22, 29);
-    private static final int PANEL_LIGHT = Color.rgb(25, 31, 40);
     private static final int TEXT = Color.rgb(242, 245, 239);
     private static final int MUTED = Color.rgb(145, 155, 165);
     private static final int GREEN = Color.rgb(164, 243, 107);
@@ -409,16 +407,15 @@ public class MainActivity extends Activity {
 
     private String prettyGameName(String filename) {
         String key = filename.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
-        if (key.equals("gta3") || key.equals("gtavc") || key.equals("gta3vc")) {
-            return "Grand Theft Auto: Vice City";
-        }
-        if (key.equals("gtasa") || key.equals("gtasap") || key.equals("gta_sa".replace("_", ""))) {
+        if (key.equals("gtavc")) return "Grand Theft Auto: Vice City";
+        if (key.equals("gta3")) return "Grand Theft Auto III";
+        if (key.equals("gtasa") || key.equals("gtasap")) {
             return "Grand Theft Auto: San Andreas";
         }
         if (key.equals("hl") || key.equals("halflife")) return "Half-Life";
         if (key.equals("cstrike") || key.equals("counterstrike")) return "Counter-Strike";
         if (key.equals("ra") || key.equals("ra95") || key.equals("redalert")) return "Command & Conquer: Red Alert";
-        if (key.equals("ra2") || key.equals("game")) return "Command & Conquer: Red Alert 2";
+        if (key.equals("ra2") || key.equals("redalert2")) return "Command & Conquer: Red Alert 2";
 
         String base = filename.replaceFirst("(?i)\\.exe$", "")
                 .replace('_', ' ').replace('-', ' ').replace('.', ' ').trim();
