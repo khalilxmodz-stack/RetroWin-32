@@ -9,7 +9,7 @@ export DEBIAN_FRONTEND=noninteractive
 
 echo "[Wine32] Preparing Debian Bookworm i386 package resolver"
 apt-get update
-apt-get install -y --no-install-recommends ca-certificates python3 binutils
+apt-get install -y --no-install-recommends ca-certificates python3 binutils unzip
 dpkg --add-architecture i386
 apt-get update
 apt-get clean
