@@ -4,12 +4,22 @@
 #include <math.h>
 
 /*
- * Bionic declares the standard isinf/isnan functions for double. The
- * conversion from float to double is exact for every IEEE-754 float value,
- * including infinities and NaNs, so these shims preserve the intended test.
+ * Bionic exposes the standard isinf/isnan functions. Converting a float to
+ * double is exact, so these wrappers preserve the intended classification.
  */
 #ifndef isinff
 #define isinff(value) isinf((double)(value))
+#endif
+
+#ifndef isnanf
+#define isnanf(value) isnan((double)(value))
+#endif
+
+/*
+ * glibc provides sincos(), while Android Bionic does not expose it in the
+ * NDK math header. Box86 uses it for x87 FSINCOS; compute both results using
+ * the standard Bionic math functions when the combined function is absent.
+ */
 #ifndef sincos
 static inline void retrowin_android_sincos(double value,
                                            double *sin_result,
@@ -19,12 +29,6 @@ static inline void retrowin_android_sincos(double value,
 }
 #define sincos(value, sin_result, cos_result) \
     retrowin_android_sincos((value), (sin_result), (cos_result))
-#endif
-
-#endif
-
-#ifndef isnanf
-#define isnanf(value) isnan((double)(value))
 #endif
 
 #endif
