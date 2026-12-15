@@ -137,7 +137,7 @@ public class MainActivity extends Activity {
         page.addView(headline, headlineParams);
 
         TextView intro = text(
-                "Build your library of classic Windows games and keep every install in one place.",
+                "Build your library of classic Windows games. RetroWin checks each EXE and identifies its Windows CPU architecture.",
                 14, MUTED, false
         );
         intro.setLineSpacing(dp(4), 1.0f);
@@ -359,13 +359,23 @@ public class MainActivity extends Activity {
                     throw new IllegalStateException("This folder cannot be read.");
                 }
                 scanDirectory(root, found, 0);
+                int x86Count = 0;
+                int x64Count = 0;
+                for (GameItem game : found) {
+                    if (game.peInfo.isX86) x86Count++;
+                    if (game.peInfo.isX64) x64Count++;
+                }
+                final int detectedX86 = x86Count;
+                final int detectedX64 = x64Count;
                 runOnUiThread(() -> {
                     games.clear();
                     games.addAll(found);
                     renderGames();
                     statusView.setText(found.isEmpty()
                             ? "SCAN COMPLETE  /  NO EXE FILES FOUND"
-                            : "SCAN COMPLETE  /  " + found.size() + " EXE FILE(S) FOUND");
+                            : "SCAN COMPLETE  /  " + found.size() + " EXE  •  "
+                                    + detectedX86 + " WIN32 x86  •  "
+                                    + detectedX64 + " WIN64 x64");
                 });
             } catch (Exception error) {
                 runOnUiThread(() -> statusView.setText(
@@ -392,13 +402,91 @@ public class MainActivity extends Activity {
                 } else if (child.isFile()) {
                     String filename = child.getName();
                     if (filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".exe")) {
-                        found.add(new GameItem(prettyGameName(filename), filename, child.getUri()));
+                        Uri executableUri = child.getUri();
+                        PeInfo peInfo = inspectPortableExecutable(executableUri);
+                        found.add(new GameItem(
+                                prettyGameName(filename), filename, executableUri, peInfo));
                     }
                 }
             } catch (SecurityException ignored) {
                 // Skip folders/files that a document provider refuses to expose.
             }
         }
+    }
+
+    private PeInfo inspectPortableExecutable(Uri uri) {
+        try (InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) return PeInfo.unknown();
+
+            byte[] dosHeader = new byte[64];
+            if (!readFully(input, dosHeader)
+                    || dosHeader[0] != 'M' || dosHeader[1] != 'Z') {
+                return PeInfo.unknown();
+            }
+
+            long peOffset = ((long) (dosHeader[0x3f] & 0xff) << 24)
+                    | ((long) (dosHeader[0x3e] & 0xff) << 16)
+                    | ((long) (dosHeader[0x3d] & 0xff) << 8)
+                    | (long) (dosHeader[0x3c] & 0xff);
+            // Reject corrupt offsets instead of scanning an unbounded stream.
+            if (peOffset < dosHeader.length || peOffset > 1024L * 1024L
+                    || !skipFully(input, peOffset - dosHeader.length)) {
+                return PeInfo.unknown();
+            }
+
+            byte[] peHeader = new byte[6];
+            if (!readFully(input, peHeader)
+                    || peHeader[0] != 'P' || peHeader[1] != 'E'
+                    || peHeader[2] != 0 || peHeader[3] != 0) {
+                return PeInfo.unknown();
+            }
+
+            int machine = (peHeader[4] & 0xff) | ((peHeader[5] & 0xff) << 8);
+            switch (machine) {
+                case 0x014c:
+                    return new PeInfo("WIN32", "Windows 32-bit  /  x86", true, false);
+                case 0x8664:
+                    return new PeInfo("WIN64", "Windows 64-bit  /  x64", false, true);
+                case 0x01c0:
+                case 0x01c4:
+                    return new PeInfo("WIN-ARM", "Windows ARM 32-bit", false, false);
+                case 0xaa64:
+                    return new PeInfo("WIN-ARM64", "Windows ARM64", false, false);
+                default:
+                    return PeInfo.unknown();
+            }
+        } catch (IOException | SecurityException ignored) {
+            return PeInfo.unknown();
+        }
+    }
+
+    private boolean readFully(InputStream input, byte[] bytes) throws IOException {
+        int offset = 0;
+        while (offset < bytes.length) {
+            int count = input.read(bytes, offset, bytes.length - offset);
+            if (count < 0) return false;
+            if (count == 0) {
+                int single = input.read();
+                if (single < 0) return false;
+                bytes[offset++] = (byte) single;
+            } else {
+                offset += count;
+            }
+        }
+        return true;
+    }
+
+    private boolean skipFully(InputStream input, long bytes) throws IOException {
+        long remaining = bytes;
+        while (remaining > 0) {
+            long skipped = input.skip(remaining);
+            if (skipped <= 0) {
+                if (input.read() < 0) return false;
+                skipped = 1;
+            }
+            remaining -= skipped;
+        }
+        return true;
     }
 
     private void renderGames() {
@@ -467,7 +555,17 @@ public class MainActivity extends Activity {
         filenameParams.topMargin = dp(4);
         details.addView(filename, filenameParams);
 
-        TextView action = text("INFO", 10, GREEN, true);
+        TextView architecture = text(game.peInfo.description, 9,
+                game.peInfo.isX86 ? GREEN : (game.peInfo.isX64
+                        ? Color.rgb(255, 177, 112) : MUTED), true);
+        LinearLayout.LayoutParams architectureParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        architectureParams.topMargin = dp(4);
+        details.addView(architecture, architectureParams);
+
+        TextView action = text(game.peInfo.badge, 9,
+                game.peInfo.isX86 ? GREEN : (game.peInfo.isX64
+                        ? Color.rgb(255, 177, 112) : MUTED), true);
         action.setGravity(Gravity.CENTER);
         action.setPadding(dp(10), dp(8), dp(10), dp(8));
         action.setBackground(round(Color.rgb(30, 43, 32), 8));
@@ -488,9 +586,10 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(game.title)
                 .setMessage("Executable found:\n" + game.filename
+                        + "\nDetected type: " + game.peInfo.description
                         + "\n\n" + engine
                         + "\n\n" + box86RuntimeStatus
-                        + "\n\nBox86 runs x86 Linux programs. This EXE is a Windows PE file and needs a compatible 32-bit Wine runtime before it can launch.")
+                        + "\n\nWindows game launching is not enabled yet. The project still needs a compatible 32-bit x86 Wine runtime and graphics/audio integration. Box86 alone cannot run a Windows PE file.")
                 .setPositiveButton("GOT IT", (dialog, which) -> dialog.dismiss())
                 .show();
     }
@@ -581,11 +680,32 @@ public class MainActivity extends Activity {
         final String title;
         final String filename;
         final Uri uri;
+        final PeInfo peInfo;
 
-        GameItem(String title, String filename, Uri uri) {
+        GameItem(String title, String filename, Uri uri, PeInfo peInfo) {
             this.title = title;
             this.filename = filename;
             this.uri = uri;
+            this.peInfo = peInfo;
+        }
+    }
+
+    private static final class PeInfo {
+        final String badge;
+        final String description;
+        final boolean isX86;
+        final boolean isX64;
+
+        PeInfo(String badge, String description, boolean isX86, boolean isX64) {
+            this.badge = badge;
+            this.description = description;
+            this.isX86 = isX86;
+            this.isX64 = isX64;
+        }
+
+        static PeInfo unknown() {
+            return new PeInfo("UNKNOWN", "Windows executable type not identified",
+                    false, false);
         }
     }
 }
