@@ -98,6 +98,15 @@ jobs:
           export WINEESYNC=0
           export WINEFSYNC=0
 
+          # Wine derives its loader path from /proc/self/exe. Because we enter
+          # through the rootfs ld-linux binary, that path points at ROOTFS/lib,
+          # not ROOTFS/usr/lib/wine. Provide the inferred loader/preloader aliases
+          # so Wine's PE startup re-exec can find the real Debian binaries.
+          ln -sf ../usr/lib/wine/wine "$ROOTFS/lib/wine"
+          ln -sf ../usr/lib/wine/wine-preloader "$ROOTFS/lib/wine-preloader"
+          test -x "$ROOTFS/lib/wine"
+          test -x "$ROOTFS/lib/wine-preloader"
+
           timeout 90s xvfb-run -a -s "-screen 0 1024x768x24" \
             "$ROOTFS/lib/ld-linux.so.2" --library-path "$LIB_PATH" \
             "$ROOTFS/usr/lib/wine/wine" \
