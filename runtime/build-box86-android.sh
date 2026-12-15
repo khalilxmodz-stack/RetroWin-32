@@ -68,7 +68,9 @@ build_variant() {
     -DCMAKE_C_FLAGS="$c_flags" \
     -DCMAKE_ASM_FLAGS="$asm_flags"
 
-  cmake --build "$build_dir" --parallel "$BUILD_JOBS"
+  # Box86's generated git_head.h queries git from the out-of-tree build dir.
+  # Point git at the pinned source checkout so the version header is reliable.
+  GIT_DIR="$BOX86_SOURCE/.git" cmake --build "$build_dir" --parallel "$BUILD_JOBS"
 
   local binary="$build_dir/box86"
   if [[ ! -s "$binary" ]]; then
