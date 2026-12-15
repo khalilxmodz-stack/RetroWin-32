@@ -102,19 +102,19 @@ jobs:
             }
             trap cleanup EXIT
 
-            sudo chroot --userspec="$HOST_UID:$HOST_GID" "$ROOTFS" \
-              /usr/bin/env \
-                DISPLAY="$DISPLAY" \
-                XAUTHORITY=/tmp/Xauthority \
-                WINEPREFIX=/tmp/retrowin-wine-prefix \
-                WINEARCH=win32 \
-                HOME=/tmp/retrowin-wine-home \
-                TMPDIR=/tmp \
-                WINEDLLPATH=/usr/lib/i386-linux-gnu/wine/i386-windows:/usr/lib/i386-linux-gnu/wine/i386-unix \
-                LD_LIBRARY_PATH=/lib:/lib/i386-linux-gnu:/usr/lib:/usr/lib/i386-linux-gnu:/usr/lib/i386-linux-gnu/wine/i386-unix:/usr/lib/wine \
-                WINEDEBUG=-all,+err \
-                WINEDLLOVERRIDES=winealsa.drv=d\;winepulse.drv=d\;wineoss.drv=d\;dsound=d \
-                WINEESYNC=0 WINEFSYNC=0 \
+            sudo env \
+              DISPLAY="$DISPLAY" \
+              XAUTHORITY=/tmp/Xauthority \
+              WINEPREFIX=/tmp/retrowin-wine-prefix \
+              WINEARCH=win32 \
+              HOME=/tmp/retrowin-wine-home \
+              TMPDIR=/tmp \
+              WINEDLLPATH=/usr/lib/i386-linux-gnu/wine/i386-windows:/usr/lib/i386-linux-gnu/wine/i386-unix \
+              LD_LIBRARY_PATH=/lib:/lib/i386-linux-gnu:/usr/lib:/usr/lib/i386-linux-gnu:/usr/lib/i386-linux-gnu/wine/i386-unix:/usr/lib/wine \
+              WINEDEBUG=-all,+err \
+              "WINEDLLOVERRIDES=winealsa.drv=d;winepulse.drv=d;wineoss.drv=d;dsound=d" \
+              WINEESYNC=0 WINEFSYNC=0 \
+              chroot --userspec="$HOST_UID:$HOST_GID" "$ROOTFS" \
                 /usr/lib/wine/wine /tmp/retrowin-2d-smoke.exe
           ' _ "$ROOTFS" "$(id -u)" "$(id -g)"
 
