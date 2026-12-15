@@ -45,6 +45,43 @@ public class WineGameLauncherTest {
     }
 
     @Test
+    public void installsWindowsRuntimeDependenciesIntoPrefixSystem32() throws Exception {
+        File root = temporaryDirectory("runtime-root");
+        File zlib = new File(root, "usr/lib/i386-linux-gnu/wine/zlib1.dll");
+        assertTrue(zlib.getParentFile().mkdirs());
+        try (java.io.FileOutputStream output = new java.io.FileOutputStream(zlib)) {
+            output.write(new byte[]{10, 20, 30, 40, 50});
+        }
+
+        File prefix = temporaryDirectory("wine-prefix");
+        WineGameLauncher.installWindowsRuntimeDependencies(root, prefix);
+
+        File installed = new File(prefix, "drive_c/windows/system32/zlib1.dll");
+        assertTrue(installed.isFile());
+        assertEquals(5L, installed.length());
+        try (java.io.FileInputStream input = new java.io.FileInputStream(installed)) {
+            assertEquals(10, input.read());
+            assertEquals(20, input.read());
+            assertEquals(30, input.read());
+            assertEquals(40, input.read());
+            assertEquals(50, input.read());
+        }
+    }
+
+    @Test
+    public void rejectsMissingWindowsRuntimeDependencies() throws Exception {
+        File root = temporaryDirectory("runtime-root");
+        File prefix = temporaryDirectory("wine-prefix");
+        try {
+            WineGameLauncher.installWindowsRuntimeDependencies(root, prefix);
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("zlib1.dll"));
+            return;
+        }
+        throw new AssertionError("A runtime without Windows zlib1.dll should be rejected.");
+    }
+
+    @Test
     public void rejectsRemoteX11Hosts() throws Exception {
         try {
             WineGameLauncher.verifyLocalDisplay("192.0.2.10:0");
