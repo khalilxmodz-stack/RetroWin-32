@@ -59,6 +59,7 @@ final class WineGameLauncher {
         ensureDirectory(prefix);
         ensureDirectory(home);
         ensureDirectory(temp);
+        installWindowsRuntimeDependencies(rootfs, prefix);
         if (logFile != null) {
             File parent = logFile.getParentFile();
             if (parent != null) ensureDirectory(parent);
@@ -81,6 +82,29 @@ final class WineGameLauncher {
             return builder.start();
         } catch (IOException error) {
             throw new IOException("Could not start Box86/Wine: " + error.getMessage(), error);
+        }
+    }
+
+    /**
+     * Copies Windows-side runtime DLLs into the Wine prefix. PE dependency
+     * lookup searches the Windows system32 directory; WINEDLLPATH alone is
+     * used for Wine's builtin/Unix module directories.
+     */
+    static void installWindowsRuntimeDependencies(File rootfs, File prefix) throws IOException {
+        File source = new File(rootfs, "usr/lib/i386-linux-gnu/wine/zlib1.dll");
+        if (!source.isFile()) {
+            throw new IOException("Wine's Windows zlib1.dll dependency is missing from the runtime.");
+        }
+
+        File system32 = new File(prefix, "drive_c/windows/system32");
+        ensureDirectory(system32);
+        File target = new File(system32, "zlib1.dll");
+        byte[] buffer = new byte[32768];
+        try (FileInputStream input = new FileInputStream(source);
+             java.io.FileOutputStream output = new java.io.FileOutputStream(target, false)) {
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            output.flush();
         }
     }
 
