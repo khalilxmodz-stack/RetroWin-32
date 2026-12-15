@@ -41,6 +41,7 @@ Wine is started as a 32-bit x86 Linux process through Box86. The app configures:
 - `WINEDLLPATH=/usr/lib/i386-linux-gnu/wine`; Wine selects `i386-windows` for PE builtins and `i386-unix` for Unix modules below this base directory.
 - `WINESERVER=/usr/lib/wine/wineserver32` to force Debian's 32-bit i386 server.
 - A private `WINEPREFIX` with `WINEARCH=win32`.
+- The Windows `zlib1.dll` helper is copied into `WINEPREFIX/drive_c/windows/system32` so PE imports can resolve it.
 - App-private `HOME`, `TMPDIR` and `XDG_CACHE_HOME`.
 - `DISPLAY=127.0.0.1:1` by default, targeting the local Termux:X11 bridge.
 - Audio driver and DirectSound overrides set to disabled.
