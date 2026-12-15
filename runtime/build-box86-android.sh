@@ -39,6 +39,42 @@ if ! grep -Fq 'retrowin_android_complex_math_compat.h' "$WRAPPED_MATH"; then
 fi
 cp "$COMPLEX_COMPAT" "$BOX86_SOURCE/src/wrapped/retrowin_android_complex_math_compat.h"
 
+# Upstream's Android executable block links dynarec unconditionally, even
+# when ARM_DYNAREC=OFF. The interpreter-only variant has no dynarec target,
+# so let the later ARM_DYNAREC conditional choose the correct engine library.
+python3 - "$BOX86_SOURCE/CMakeLists.txt" <<'PY'
+from pathlib import Path
+import sys
+
+cmake_file = Path(sys.argv[1])
+source = cmake_file.read_text()
+old = """add_executable(${BOX86} ${ELFLOADER_SRC} ${WRAPPEDS} "${BOX86_ROOT}/src/git_head.h")
+add_dependencies(${BOX86} WRAPPERS)
+add_dependencies(${BOX86} PRINTER)
+if(ANDROID)
+    if(TERMUX)
+    target_link_libraries(${BOX86} dynarec interpreter m dl android-complex-math android-sysv-semaphore android-spawn )
+    else()
+    target_link_libraries(${BOX86} dynarec interpreter m dl)
+    endif()
+    target_link_libraries(${BOX86} c m dl)
+"""
+new = """add_executable(${BOX86} ${ELFLOADER_SRC} ${WRAPPEDS} "${BOX86_ROOT}/src/git_head.h")
+add_dependencies(${BOX86} WRAPPERS)
+add_dependencies(${BOX86} PRINTER)
+if(ANDROID)
+    if(TERMUX)
+    target_link_libraries(${BOX86} dynarec interpreter m dl android-complex-math android-sysv-semaphore android-spawn )
+    else()
+    target_link_libraries(${BOX86} m dl)
+    endif()
+    target_link_libraries(${BOX86} c m dl)
+"""
+if old not in source:
+    raise SystemExit("Could not locate the upstream Android executable link block")
+cmake_file.write_text(source.replace(old, new, 1))
+PY
+
 mkdir -p "$OUTPUT_DIR"
 OUTPUT_DIR="$(cd "$OUTPUT_DIR" && pwd)"
 BUILD_ROOT="$(mktemp -d)"
