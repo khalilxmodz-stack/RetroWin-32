@@ -68,6 +68,7 @@ jobs:
           unzip -l runtime/retrowin-wine32-rootfs.zip | grep -q 'usr/lib/i386-linux-gnu/wine/i386-windows/winex11.drv'
           unzip -l runtime/retrowin-wine32-rootfs.zip | grep -q 'usr/lib/wine/wine-preloader'
           unzip -l runtime/retrowin-wine32-rootfs.zip | grep -q 'usr/lib/wine/wineserver32'
+          unzip -l runtime/retrowin-wine32-rootfs.zip | grep -q 'usr/lib/i386-linux-gnu/wine/i386-windows/zlib1.dll'
 
       - name: Run Windows GDI 2D test under Wine and Xvfb
         shell: bash
@@ -91,10 +92,14 @@ jobs:
           echo "Inspecting required Wine32 builtin modules"
           file "$ROOTFS/usr/lib/wine/wine" "$ROOTFS/usr/lib/wine/wineserver32" \
             "$WINDOWS_DLLS/ntdll.dll" "$WINDOWS_DLLS/kernel32.dll" \
-            "$WINDOWS_DLLS/user32.dll" "$UNIX_DLLS/ntdll.so"
-          for module in ntdll.dll kernel32.dll user32.dll gdi32.dll; do
+            "$WINDOWS_DLLS/user32.dll" "$WINDOWS_DLLS/zlib1.dll" "$UNIX_DLLS/ntdll.so"
+          for module in ntdll.dll kernel32.dll user32.dll gdi32.dll zlib1.dll; do
             test -s "$WINDOWS_DLLS/$module"
           done
+          objdump -p "$WINDOWS_DLLS/user32.dll" | grep -qi 'DLL Name: zlib1.dll' || {
+            echo "user32.dll imports zlib1.dll, but its PE dependency is missing." >&2
+            exit 1
+          }
           objdump -p "$WINDOWS_DLLS/user32.dll" | grep -q 'CreateDialogParamW' || {
             echo "The packaged user32.dll does not export CreateDialogParamW." >&2
             exit 1
