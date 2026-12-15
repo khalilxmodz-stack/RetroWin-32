@@ -489,8 +489,8 @@ public class MainActivity extends Activity {
                 .setTitle(game.title)
                 .setMessage("Executable found:\n" + game.filename
                         + "\n\n" + engine
-                        + "\n\nThis early build can find and catalogue EXE files. "
-                        + "It cannot run Windows games until the ARM32 Wine/Box86 runtime is integrated.")
+                        + "\n\n" + box86RuntimeStatus
+                        + "\n\nBox86 runs x86 Linux programs. This EXE is a Windows PE file and needs a compatible 32-bit Wine runtime before it can launch.")
                 .setPositiveButton("GOT IT", (dialog, which) -> dialog.dismiss())
                 .show();
     }
