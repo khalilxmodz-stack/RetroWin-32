@@ -10,6 +10,17 @@
  */
 #ifndef isinff
 #define isinff(value) isinf((double)(value))
+#ifndef sincos
+static inline void retrowin_android_sincos(double value,
+                                           double *sin_result,
+                                           double *cos_result) {
+    *sin_result = sin(value);
+    *cos_result = cos(value);
+}
+#define sincos(value, sin_result, cos_result) \
+    retrowin_android_sincos((value), (sin_result), (cos_result))
+#endif
+
 #endif
 
 #ifndef isnanf
