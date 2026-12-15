@@ -36,6 +36,8 @@ public class WineGameLauncherTest {
         assertEquals("127.0.0.1:0", environment.get("DISPLAY"));
         assertTrue(environment.get("BOX86_LD_LIBRARY_PATH").contains(
                 new File(root, "usr/lib/i386-linux-gnu/wine/i386-unix").getAbsolutePath()));
+        assertEquals(new File(root, "usr/lib/i386-linux-gnu/wine").getAbsolutePath(),
+                environment.get("WINEDLLPATH"));
         assertTrue(environment.get("WINEDLLOVERRIDES").contains("winealsa.drv=d"));
         assertTrue(environment.get("WINEDLLOVERRIDES").contains("dsound=d"));
         assertEquals("dummy", environment.get("SDL_AUDIODRIVER"));
