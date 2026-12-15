@@ -108,6 +108,7 @@ final class WineGameLauncher {
 
         environment.put("WINEDLLPATH", windowsDlls.getAbsolutePath()
                 + File.pathSeparator + unixDlls.getAbsolutePath());
+        environment.put("WINESERVER", new File(wineLib, "wineserver32").getAbsolutePath());
         environment.put("WINEPREFIX", prefix.getAbsolutePath());
         environment.put("WINEARCH", "win32");
         environment.put("WINEDEBUG", "-all,+err");
