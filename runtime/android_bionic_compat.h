@@ -2,6 +2,7 @@
 #define RETROWIN_BOX86_ANDROID_MATH_COMPAT_H
 
 #include <math.h>
+#include <dlfcn.h>
 
 /*
  * Bionic exposes the standard isinf/isnan functions. Converting a float to
@@ -15,9 +16,32 @@
 #define isnanf(value) isnan((double)(value))
 #endif
 
-/* Android's 32-bit ABI uses 64-bit off_t for app-facing file APIs. */
+/*
+ * Android API 21+ uses 64-bit off_t for 32-bit app-facing file APIs. Map the
+ * glibc large-file aliases used by Box86 to the corresponding Bionic APIs.
+ */
 #ifndef fopen64
 #define fopen64 fopen
+#endif
+
+#ifndef fseeko64
+#define fseeko64 fseeko
+#endif
+
+/*
+ * Bionic does not expose GNU dlvsym() symbol-version lookup. Android system
+ * libraries do not use GNU symbol versions, so dlsym() is the appropriate
+ * fallback for Box86's optional versioned lookup of host libraries.
+ */
+#ifndef dlvsym
+static inline void *retrowin_android_dlvsym(void *handle,
+                                           const char *symbol,
+                                           const char *version) {
+    (void)version;
+    return dlsym(handle, symbol);
+}
+#define dlvsym(handle, symbol, version) \
+    retrowin_android_dlvsym((handle), (symbol), (version))
 #endif
 
 /*
