@@ -45,10 +45,10 @@ Box86 translates x86 **Linux ELF** programs; it is not a Windows `.exe` loader. 
 
 1. **Launcher foundation:** ARM32 APK, folder picker, EXE scanner, searchable library and architecture filters.
 2. **PE validation:** isolated PE32/PE32+ inspection with JVM unit tests for valid, unsupported and malformed executable headers.
-2. **Box86 foundation:** pinned upstream ARM32 Android builds, NEON and interpreter variants, APK packaging and startup smoke check.
-3. **Wine runtime:** integrate a compatible 32-bit x86 Wine build and a controlled Linux userspace/runtime layout.
-4. **Graphics and audio:** investigate legacy DirectX-to-OpenGL ES translation and audio output.
-5. **Controls and compatibility:** touchscreen mapping, then title-by-title tests starting with Half-Life and Counter-Strike 1.6.
+3. **Box86 foundation:** pinned upstream ARM32 Android builds, NEON and interpreter variants, APK packaging and startup smoke check.
+4. **Wine runtime:** integrate a compatible 32-bit x86 Wine build and a controlled Linux userspace/runtime layout.
+5. **Graphics and audio:** investigate legacy DirectX-to-OpenGL ES translation and audio output.
+6. **Controls and compatibility:** touchscreen mapping, then title-by-title tests starting with Half-Life and Counter-Strike 1.6.
 
 Game compatibility varies by Android version, CPU features, GPU driver, and game build. No Windows game is marked as working until tested on physical ARM32 hardware. Users must supply their own legally obtained game files.
 

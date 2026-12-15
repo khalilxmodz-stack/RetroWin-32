@@ -458,7 +458,7 @@ public class MainActivity extends Activity {
                     String filename = child.getName();
                     if (filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".exe")) {
                         Uri executableUri = child.getUri();
-                        PeInfo peInfo = inspectPortableExecutable(executableUri);
+                        PeExecutableInspector.PeInfo peInfo = inspectPortableExecutable(executableUri);
                         found.add(new GameItem(
                                 prettyGameName(filename), filename, executableUri, peInfo));
                     }
