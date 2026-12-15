@@ -2,7 +2,7 @@
 
 RetroWin 32 is an Android ARM32 launcher project for organising and, over time, running classic Windows PC games.
 
-> **Development status:** The dark launcher, folder picker and recursive EXE discovery are implemented. The pinned Box86 engine is now built for Android ARM32 and packaged in CI. **Windows game execution is not ready yet:** a compatible 32-bit x86 Wine runtime, its Linux userspace dependencies, and graphics/audio integration are still required.
+> **Development status:** The dark launcher, folder picker, recursive EXE discovery, and Windows PE architecture detection are implemented. The pinned Box86 engine is built for Android ARM32 and packaged in CI. The library labels 32-bit x86 and 64-bit x64 executables separately. **Windows game execution is not ready yet:** a compatible 32-bit x86 Wine runtime, its Linux userspace dependencies, and graphics/audio integration are still required.
 
 ## Current target
 
@@ -10,7 +10,8 @@ RetroWin 32 is an Android ARM32 launcher project for organising and, over time, 
 - Android 6.0 (API 23) and newer.
 - Dark gaming launcher and local game library.
 - User-selected game folders through Android's Storage Access Framework.
-- Recursive discovery of Windows `.exe` files.
+- Recursive discovery of Windows `.exe` files through Android's Storage Access Framework.
+- PE-header inspection to identify x86 (32-bit), x64 (64-bit), and Windows ARM executable types.
 - Box86 ARM32 engine, with a NEON dynamic-recompiler build and an interpreter fallback.
 
 ## Build
