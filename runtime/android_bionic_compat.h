@@ -7,6 +7,7 @@
 #endif
 
 #include <math.h>
+#include <complex.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <sched.h>
