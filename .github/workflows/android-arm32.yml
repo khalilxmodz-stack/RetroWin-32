@@ -10,10 +10,10 @@ permissions:
 
 jobs:
   build-arm32:
-    name: Build and verify armeabi-v7a APK
+    name: Build and verify ARM32 launcher + Box86
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source
+      - name: Checkout RetroWin
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
@@ -37,20 +37,34 @@ jobs:
           yes | sdkmanager --licenses
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
+      - name: Fetch pinned Box86 source
+        run: |
+          git clone --filter=blob:none https://github.com/ptitSeb/box86.git runtime/box86-upstream
+          git -C runtime/box86-upstream checkout "$(tr -d '[:space:]' < runtime/box86.commit)"
+          test "$(git -C runtime/box86-upstream rev-parse HEAD)" = "$(tr -d '[:space:]' < runtime/box86.commit)"
+
+      - name: Build Box86 for Android ARM32
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          bash runtime/build-box86-android.sh runtime/box86-upstream app/src/main/assets/runtime
+
       - name: Build debug APK
         run: gradle --no-daemon clean assembleDebug --stacktrace
 
-      - name: Verify ARM32 native library
+      - name: Verify ARM32 APK and bundled Box86 variants
         shell: bash
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -f "$APK"
           unzip -l "$APK" | grep -q "lib/armeabi-v7a/libretrowin.so"
+          unzip -l "$APK" | grep -q "assets/runtime/box86-neon"
+          unzip -l "$APK" | grep -q "assets/runtime/box86-interpreter"
+          unzip -l "$APK" | grep -q "assets/runtime/BOX86-LICENSE.txt"
           if unzip -l "$APK" | grep -q "lib/arm64-v8a/"; then
             echo "Unexpected ARM64 library found in ARM32-only APK."
             exit 1
           fi
-          echo "Verified ARM32 APK: $APK"
+          echo "Verified ARM32 launcher and Box86 runtime assets: $APK"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

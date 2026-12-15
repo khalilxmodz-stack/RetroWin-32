@@ -16,6 +16,14 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.FileReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+
 import androidx.documentfile.provider.DocumentFile;
 
 import java.util.ArrayList;
@@ -43,6 +51,8 @@ public class MainActivity extends Activity {
     private TextView countView;
     private TextView statusView;
     private TextView folderView;
+    private TextView engineView;
+    private String box86RuntimeStatus = "BOX86 / NOT CHECKED";
 
     static {
         System.loadLibrary("retrowin");
@@ -57,6 +67,7 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(0);
         buildScreen();
+        initializeBox86Runtime();
 
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String saved = prefs.getString(KEY_TREE_URI, null);
@@ -210,6 +221,12 @@ public class MainActivity extends Activity {
         statusParams.topMargin = dp(18);
         page.addView(statusView, statusParams);
 
+        engineView = text("BOX86  /  CHECKING ARM32 RUNTIME...", 10, MUTED, true);
+        LinearLayout.LayoutParams engineParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        engineParams.topMargin = dp(14);
+        page.addView(engineView, engineParams);
+
         View divider = new View(this);
         divider.setBackgroundColor(BORDER);
         LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(
@@ -218,7 +235,7 @@ public class MainActivity extends Activity {
         page.addView(divider, dividerParams);
 
         TextView footer = text(
-                "RETROWIN 32  •  EARLY DEVELOPMENT\nThe game launcher and EXE scanner are being built first. Windows game execution requires the separate ARM32 compatibility runtime.",
+                "RETROWIN 32  •  EARLY DEVELOPMENT\nBox86 is packaged separately from Wine. Windows EXE execution remains unavailable until the Wine runtime is integrated.",
                 10, MUTED, false
         );
         footer.setLineSpacing(dp(4), 1.0f);
@@ -228,6 +245,79 @@ public class MainActivity extends Activity {
         page.addView(footer, footerParams);
 
         setContentView(scroll);
+    }
+
+    private void initializeBox86Runtime() {
+        scanner.execute(() -> {
+            boolean neon = cpuHasNeon();
+            String assetName = neon ? "runtime/box86-neon" : "runtime/box86-interpreter";
+            String variant = neon ? "ARMV7 NEON DYNAREC" : "ARMV7 INTERPRETER";
+            try {
+                File runtimeDir = new File(getFilesDir(), "runtime");
+                if (!runtimeDir.exists() && !runtimeDir.mkdirs()) {
+                    throw new IOException("Cannot create the private runtime directory.");
+                }
+
+                File executable = new File(runtimeDir, "box86");
+                try (InputStream input = getAssets().open(assetName);
+                     FileOutputStream output = new FileOutputStream(executable, false)) {
+                    byte[] buffer = new byte[32768];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        output.write(buffer, 0, count);
+                    }
+                    output.flush();
+                }
+
+                if (!executable.setExecutable(true, true) && !executable.canExecute()) {
+                    throw new IOException("Android did not allow Box86 to become executable.");
+                }
+
+                Process process = new ProcessBuilder(executable.getAbsolutePath(), "--version")
+                        .redirectErrorStream(true)
+                        .start();
+                StringBuilder versionOutput = new StringBuilder();
+                try (BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(process.getInputStream()))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (versionOutput.length() < 1200) {
+                            versionOutput.append(line).append('\n');
+                        }
+                    }
+                }
+                int exitCode = process.waitFor();
+                if (exitCode != 0) {
+                    throw new IOException("Box86 version check exited with code " + exitCode);
+                }
+
+                String summary = "BOX86  /  READY  /  " + variant + "  •  WINE NOT INSTALLED";
+                box86RuntimeStatus = summary + "\n" + versionOutput.toString().trim();
+                runOnUiThread(() -> {
+                    if (engineView != null) engineView.setText(summary);
+                });
+            } catch (Exception error) {
+                box86RuntimeStatus = "BOX86  /  STARTUP FAILED  /  " + safeMessage(error);
+                runOnUiThread(() -> {
+                    if (engineView != null) engineView.setText(box86RuntimeStatus);
+                });
+            }
+        });
+    }
+
+    private boolean cpuHasNeon() {
+        try (BufferedReader reader = new BufferedReader(new FileReader("/proc/cpuinfo"))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String lower = line.toLowerCase(Locale.ROOT);
+                if (lower.startsWith("features") || lower.startsWith("flags")) {
+                    return lower.matches(".*\\bneon\\b.*");
+                }
+            }
+        } catch (IOException ignored) {
+            // If CPU features cannot be read, use the conservative interpreter build.
+        }
+        return false;
     }
 
     private void chooseGameFolder() {

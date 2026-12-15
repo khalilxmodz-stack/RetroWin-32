@@ -8,3 +8,5 @@ local.properties
 .externalNativeBuild/
 .cxx/
 captures/
+app/src/main/assets/runtime/
+runtime/box86-upstream/

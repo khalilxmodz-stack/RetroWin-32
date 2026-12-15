@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 2 ]]; then
+  echo "Usage: $0 <box86-source-dir> <output-runtime-dir>" >&2
+  exit 2
+fi
+
+BOX86_SOURCE="$(cd "$1" && pwd)"
+OUTPUT_DIR="$2"
+ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-}"
+BUILD_JOBS="${BUILD_JOBS:-2}"
+EXPECTED_COMMIT="$(tr -d '[:space:]' < "$(dirname "$0")/box86.commit")"
+ACTUAL_COMMIT="$(git -C "$BOX86_SOURCE" rev-parse HEAD)"
+
+if [[ -z "$ANDROID_NDK_HOME" || ! -f "$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" ]]; then
+  echo "ANDROID_NDK_HOME must point to a valid Android NDK installation." >&2
+  exit 1
+fi
+
+if [[ "$ACTUAL_COMMIT" != "$EXPECTED_COMMIT" ]]; then
+  echo "Box86 source mismatch: expected $EXPECTED_COMMIT, got $ACTUAL_COMMIT" >&2
+  exit 1
+fi
+
+mkdir -p "$OUTPUT_DIR"
+OUTPUT_DIR="$(cd "$OUTPUT_DIR" && pwd)"
+BUILD_ROOT="$(mktemp -d)"
+trap 'rm -rf "$BUILD_ROOT"' EXIT
+
+LLVM_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+READELF="$LLVM_BIN/llvm-readelf"
+STRIP="$LLVM_BIN/llvm-strip"
+
+if [[ ! -x "$READELF" || ! -x "$STRIP" ]]; then
+  echo "Android NDK LLVM tools were not found under $LLVM_BIN" >&2
+  exit 1
+fi
+
+build_variant() {
+  local variant="$1"
+  local dynarec="$2"
+  local compiler_flags="-marm -march=armv7-a -mfloat-abi=softfp"
+
+  if [[ "$dynarec" == "ON" ]]; then
+    compiler_flags="$compiler_flags -mfpu=neon"
+  fi
+
+  local build_dir="$BUILD_ROOT/$variant"
+
+  echo "Configuring Box86 variant: $variant (ARM_DYNAREC=$dynarec)"
+  cmake -S "$BOX86_SOURCE" -B "$build_dir" \
+    -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+    -DANDROID_ABI=armeabi-v7a \
+    -DANDROID_PLATFORM=android-23 \
+    -DANDROID=ON \
+    -DARM_DYNAREC="$dynarec" \
+    -DNO_LIB_INSTALL=ON \
+    -DNO_CONF_INSTALL=ON \
+    -DNOLOADADDR=ON \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_FLAGS="$compiler_flags" \
+    -DCMAKE_ASM_FLAGS="$compiler_flags"
+
+  cmake --build "$build_dir" --parallel "$BUILD_JOBS"
+
+  local binary="$build_dir/box86"
+  if [[ ! -s "$binary" ]]; then
+    echo "Box86 build did not produce $binary" >&2
+    exit 1
+  fi
+
+  "$STRIP" --strip-unneeded "$binary"
+  "$READELF" -h "$binary" > "$BUILD_ROOT/$variant.elf-header.txt"
+
+  grep -Eq 'Class:[[:space:]]+ELF32' "$BUILD_ROOT/$variant.elf-header.txt"
+  grep -Eq 'Machine:[[:space:]]+ARM' "$BUILD_ROOT/$variant.elf-header.txt"
+
+  cp "$binary" "$OUTPUT_DIR/box86-$variant"
+  chmod 755 "$OUTPUT_DIR/box86-$variant"
+  echo "Verified ARM32 Box86 binary: $OUTPUT_DIR/box86-$variant"
+}
+
+# The NEON build uses the ARM dynamic recompiler for supported ARMv7 CPUs.
+# The interpreter build remains available for ARMv7 devices without NEON.
+build_variant "neon" "ON"
+build_variant "interpreter" "OFF"
+
+cp "$BOX86_SOURCE/LICENSE" "$OUTPUT_DIR/BOX86-LICENSE.txt"
+cat > "$OUTPUT_DIR/BOX86-BUILD.txt" <<EOF
+Project: ptitSeb/box86
+Commit: $EXPECTED_COMMIT
+Host ABI: armeabi-v7a
+Minimum Android API: 23
+Variants:
+  box86-neon         ARM dynamic recompiler; requires NEON-capable ARMv7 CPU
+  box86-interpreter  portable interpreter build; slower, no NEON dynarec
+Both variants are Android NDK builds and are not Windows EXE loaders by themselves.
+Wine (32-bit x86) is still required to provide Windows APIs.
+EOF

@@ -1,28 +1,28 @@
 # ARM32 Windows Game Runtime Plan
 
-This document records the intended runtime boundary. The launcher must not claim that an EXE can run merely because it was found.
+RetroWin targets Android's 32-bit ARM ABI (`armeabi-v7a`) and 32-bit x86 Windows games.
 
-## Target architecture
+## Current components
 
-- Android host ABI: `armeabi-v7a` (32-bit ARM).
-- Windows guest applications: primarily 32-bit x86.
-- Android UI and storage: Java + Android Storage Access Framework.
-- Native bridge: C++ through JNI.
-- Candidate compatibility components: Wine and Box86, subject to build, licensing and device-compatibility checks.
-
-## Required runtime work
-
-1. Build or obtain a reproducible ARM32-compatible Box86 toolchain/runtime.
-2. Build Wine for the supported Android/ARM32 environment and define the required filesystem layout.
-3. Connect the x86 userspace and Wine loader through a tested process-launch bridge.
-4. Provide access to selected game directories without bypassing Android scoped-storage permissions.
-5. Add graphics and audio translation after a minimal non-3D Windows test program launches.
-6. Validate one game at a time on real ARM32 hardware and document known issues.
+- Android UI/storage: Java + Android Storage Access Framework.
+- JNI bridge: C++.
+- Box86: built from the pinned upstream revision in `runtime/box86.commit`.
+- Box86 variants: NEON dynamic recompiler for capable ARMv7 CPUs and interpreter fallback for ARMv7 CPUs without NEON.
+- CI verifies both Box86 executables are ELF32/ARM before they are packaged into the APK.
+- At app startup, RetroWin extracts the matching binary into its private directory and runs `box86 --version` as a smoke test.
 
 ## Important compatibility boundary
 
-Box86 translates x86 Linux userspace applications; it is not by itself a Windows EXE loader. Wine supplies Windows API compatibility, and the two components need a correctly built and connected runtime environment. A graphics translation layer is a separate concern. These pieces must be integrated and tested together before the launcher can offer a working Play action.
+Box86 translates x86 Linux ELF programs; it is not a Windows PE loader. Wine provides the Windows APIs and must be a 32-bit x86 Linux build that can run through Box86. Box86's official documentation describes this pairing and notes that the x86 Wine libraries must be compatible with the wrapped host libraries. Android also differs from standard ARM Linux distributions, so the Wine package and its dependencies cannot simply be assumed to work on Bionic.
 
-## First compatibility targets
+## Remaining runtime work
 
-Start with a small 32-bit Windows test application, then investigate Half-Life and Counter-Strike 1.6. GTA titles and Red Alert variants should be treated as separate compatibility targets because their renderers, installers, audio and copy-protection behavior can differ.
+1. Select and pin a 32-bit x86 Wine build with a compatible dependency set.
+2. Define an app-private root filesystem and Wine prefix layout that works without root access.
+3. Integrate a process-launch bridge that runs Wine through the Android Box86 executable.
+4. Add a graphics path for old DirectDraw/Direct3D games, beginning with OpenGL ES compatibility.
+5. Add audio and input integration, including touch-to-mouse/keyboard mapping.
+6. Verify a minimal 32-bit Windows GUI program on physical ARM32 hardware before enabling game launch.
+7. Test Half-Life and Counter-Strike 1.6 first, then assess GTA Vice City, GTA San Andreas and Red Alert separately.
+
+Do not expose a Play button as working until a Windows PE executable has successfully launched through Wine on a physical 32-bit ARM device.
