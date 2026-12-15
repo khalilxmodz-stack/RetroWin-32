@@ -3,6 +3,7 @@
 
 #include <math.h>
 #include <dlfcn.h>
+#include <elf.h>
 
 /*
  * Bionic exposes the standard isinf/isnan functions. Converting a float to
@@ -14,6 +15,11 @@
 
 #ifndef isnanf
 #define isnanf(value) isnan((double)(value))
+#endif
+
+/* SHT_CHECKSUM is a standard GNU/Solaris ELF section type omitted by Bionic. */
+#ifndef SHT_CHECKSUM
+#define SHT_CHECKSUM 0x6ffffff8
 #endif
 
 /*
