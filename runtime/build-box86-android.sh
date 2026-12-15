@@ -24,6 +24,21 @@ if [[ "$ACTUAL_COMMIT" != "$EXPECTED_COMMIT" ]]; then
   exit 1
 fi
 
+# Bionic only added clog/clogf/cpow/cpowf in API 26. RetroWin targets API 23,
+# so inject local compatibility implementations into Box86's libm wrapper
+# translation unit. Keeping this scoped to wrappedlibm.c avoids changing
+# symbols or behavior in the rest of the pinned upstream source.
+WRAPPED_MATH="$BOX86_SOURCE/src/wrapped/wrappedlibm.c"
+COMPLEX_COMPAT="$SCRIPT_DIR/android_complex_math_compat.h"
+if [[ ! -f "$WRAPPED_MATH" || ! -f "$COMPLEX_COMPAT" ]]; then
+  echo "Box86 wrapped libm source or RetroWin complex compatibility header is missing." >&2
+  exit 1
+fi
+if ! grep -Fq 'retrowin_android_complex_math_compat.h' "$WRAPPED_MATH"; then
+  sed -i '/#include <complex.h>/a #include "retrowin_android_complex_math_compat.h"' "$WRAPPED_MATH"
+fi
+cp "$COMPLEX_COMPAT" "$BOX86_SOURCE/src/wrapped/retrowin_android_complex_math_compat.h"
+
 mkdir -p "$OUTPUT_DIR"
 OUTPUT_DIR="$(cd "$OUTPUT_DIR" && pwd)"
 BUILD_ROOT="$(mktemp -d)"
