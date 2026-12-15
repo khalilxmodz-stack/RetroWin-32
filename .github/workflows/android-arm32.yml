@@ -134,7 +134,7 @@ jobs:
               USER=retrowin LOGNAME=retrowin \
               TMPDIR=/tmp \
               PATH=/usr/lib/wine:/usr/bin:/bin \
-              WINEDLLPATH=/usr/lib/i386-linux-gnu/wine/i386-windows:/usr/lib/i386-linux-gnu/wine/i386-unix:/usr/lib/i386-linux-gnu/wine \
+              WINEDLLPATH=/usr/lib/i386-linux-gnu/wine \
               LD_LIBRARY_PATH=/lib:/lib/i386-linux-gnu:/usr/lib:/usr/lib/i386-linux-gnu:/usr/lib/i386-linux-gnu/wine/i386-unix:/usr/lib/wine \
               WINEDEBUG=+loaddll,+module,+file,+err \
               "WINEDLLOVERRIDES=winealsa.drv=d;winepulse.drv=d;wineoss.drv=d;dsound=d" \
