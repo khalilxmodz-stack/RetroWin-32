@@ -2,7 +2,7 @@
 
 RetroWin 32 is an Android ARM32 launcher project for organising and, over time, running classic Windows PC games.
 
-> **Development status:** The dark launcher, folder picker, recursive EXE discovery, and Windows PE architecture detection are implemented. The pinned Box86 engine is built for Android ARM32 and packaged in CI. The library labels 32-bit x86 and 64-bit x64 executables separately. **Windows game execution is not ready yet:** a compatible 32-bit x86 Wine runtime, its Linux userspace dependencies, and graphics/audio integration are still required.
+> **Development status:** The dark launcher, folder picker, recursive EXE discovery, searchable game library, architecture filters, and validated Windows PE architecture detection are implemented. The pinned Box86 engine is built for Android ARM32 and packaged in CI. The library labels 32-bit x86 and 64-bit x64 executables separately. **Windows game execution is not ready yet:** a compatible 32-bit x86 Wine runtime, its Linux userspace dependencies, and graphics/audio integration are still required.
 
 ## Current target
 
@@ -11,7 +11,8 @@ RetroWin 32 is an Android ARM32 launcher project for organising and, over time, 
 - Dark gaming launcher and local game library.
 - User-selected game folders through Android's Storage Access Framework.
 - Recursive discovery of Windows `.exe` files through Android's Storage Access Framework.
-- PE-header inspection to identify x86 (32-bit), x64 (64-bit), and Windows ARM executable types.
+- Validated PE-header inspection to identify x86 (32-bit), x64 (64-bit), Windows ARM and unknown/corrupt files.
+- Searchable game library with filters for x86 games and other executable architectures.
 - Box86 ARM32 engine, with a NEON dynamic-recompiler build and an interpreter fallback.
 
 ## Build
@@ -42,7 +43,8 @@ Box86 translates x86 **Linux ELF** programs; it is not a Windows `.exe` loader. 
 
 ## Roadmap
 
-1. **Launcher foundation:** ARM32 APK, folder picker, EXE scanner and game library.
+1. **Launcher foundation:** ARM32 APK, folder picker, EXE scanner, searchable library and architecture filters.
+2. **PE validation:** isolated PE32/PE32+ inspection with JVM unit tests for valid, unsupported and malformed executable headers.
 2. **Box86 foundation:** pinned upstream ARM32 Android builds, NEON and interpreter variants, APK packaging and startup smoke check.
 3. **Wine runtime:** integrate a compatible 32-bit x86 Wine build and a controlled Linux userspace/runtime layout.
 4. **Graphics and audio:** investigate legacy DirectX-to-OpenGL ES translation and audio output.

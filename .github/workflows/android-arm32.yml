@@ -48,6 +48,9 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           bash runtime/build-box86-android.sh runtime/box86-upstream app/src/main/assets/runtime
 
+      - name: Run PE parser unit tests
+        run: gradle --no-daemon testDebugUnitTest --stacktrace
+
       - name: Build debug APK
         run: gradle --no-daemon clean assembleDebug --stacktrace
 

@@ -9,9 +9,13 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -48,6 +52,11 @@ public class MainActivity extends Activity {
     private final List<GameItem> games = new ArrayList<>();
 
     private LinearLayout libraryList;
+    private EditText searchInput;
+    private TextView filterAll;
+    private TextView filterX86;
+    private TextView filterOther;
+    private String architectureFilter = "ALL";
     private TextView countView;
     private TextView statusView;
     private TextView folderView;
@@ -206,6 +215,52 @@ public class MainActivity extends Activity {
 
         countView = text("00 GAMES", 10, GREEN, true);
         sectionHeader.addView(countView);
+
+        searchInput = new EditText(this);
+        searchInput.setSingleLine(true);
+        searchInput.setTextSize(13);
+        searchInput.setTextColor(TEXT);
+        searchInput.setHintTextColor(MUTED);
+        searchInput.setHint("Search game title or EXE filename");
+        searchInput.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        searchInput.setPadding(dp(14), dp(11), dp(14), dp(11));
+        searchInput.setBackground(round(PANEL, 12));
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        searchParams.topMargin = dp(12);
+        page.addView(searchInput, searchParams);
+
+        LinearLayout filterRow = new LinearLayout(this);
+        filterRow.setOrientation(LinearLayout.HORIZONTAL);
+        filterRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams filterRowParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        filterRowParams.topMargin = dp(10);
+        page.addView(filterRow, filterRowParams);
+
+        filterAll = filterChip("ALL", "ALL");
+        filterX86 = filterChip("32-BIT x86", "X86");
+        filterOther = filterChip("OTHER TYPES", "OTHER");
+        filterRow.addView(filterAll);
+        addFilterSpacing(filterRow);
+        filterRow.addView(filterX86);
+        addFilterSpacing(filterRow);
+        filterRow.addView(filterOther);
+        updateFilterStyles();
+
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                renderGames();
+            }
+
+            @Override
+            public void afterTextChanged(Editable editable) { }
+        });
 
         libraryList = new LinearLayout(this);
         libraryList.setOrientation(LinearLayout.VERTICAL);
@@ -414,87 +469,39 @@ public class MainActivity extends Activity {
         }
     }
 
-    private PeInfo inspectPortableExecutable(Uri uri) {
+    private PeExecutableInspector.PeInfo inspectPortableExecutable(Uri uri) {
         try (InputStream input = getContentResolver().openInputStream(uri)) {
-            if (input == null) return PeInfo.unknown();
-
-            byte[] dosHeader = new byte[64];
-            if (!readFully(input, dosHeader)
-                    || dosHeader[0] != 'M' || dosHeader[1] != 'Z') {
-                return PeInfo.unknown();
+            if (input == null) {
+                return PeExecutableInspector.PeInfo.unknown("Unable to open executable");
             }
-
-            long peOffset = ((long) (dosHeader[0x3f] & 0xff) << 24)
-                    | ((long) (dosHeader[0x3e] & 0xff) << 16)
-                    | ((long) (dosHeader[0x3d] & 0xff) << 8)
-                    | (long) (dosHeader[0x3c] & 0xff);
-            // Reject corrupt offsets instead of scanning an unbounded stream.
-            if (peOffset < dosHeader.length || peOffset > 1024L * 1024L
-                    || !skipFully(input, peOffset - dosHeader.length)) {
-                return PeInfo.unknown();
-            }
-
-            byte[] peHeader = new byte[6];
-            if (!readFully(input, peHeader)
-                    || peHeader[0] != 'P' || peHeader[1] != 'E'
-                    || peHeader[2] != 0 || peHeader[3] != 0) {
-                return PeInfo.unknown();
-            }
-
-            int machine = (peHeader[4] & 0xff) | ((peHeader[5] & 0xff) << 8);
-            switch (machine) {
-                case 0x014c:
-                    return new PeInfo("WIN32", "Windows 32-bit  /  x86", true, false);
-                case 0x8664:
-                    return new PeInfo("WIN64", "Windows 64-bit  /  x64", false, true);
-                case 0x01c0:
-                case 0x01c4:
-                    return new PeInfo("WIN-ARM", "Windows ARM 32-bit", false, false);
-                case 0xaa64:
-                    return new PeInfo("WIN-ARM64", "Windows ARM64", false, false);
-                default:
-                    return PeInfo.unknown();
-            }
+            return PeExecutableInspector.inspect(input);
         } catch (IOException | SecurityException ignored) {
-            return PeInfo.unknown();
+            return PeExecutableInspector.PeInfo.unknown("Unable to read PE header");
         }
-    }
-
-    private boolean readFully(InputStream input, byte[] bytes) throws IOException {
-        int offset = 0;
-        while (offset < bytes.length) {
-            int count = input.read(bytes, offset, bytes.length - offset);
-            if (count < 0) return false;
-            if (count == 0) {
-                int single = input.read();
-                if (single < 0) return false;
-                bytes[offset++] = (byte) single;
-            } else {
-                offset += count;
-            }
-        }
-        return true;
-    }
-
-    private boolean skipFully(InputStream input, long bytes) throws IOException {
-        long remaining = bytes;
-        while (remaining > 0) {
-            long skipped = input.skip(remaining);
-            if (skipped <= 0) {
-                if (input.read() < 0) return false;
-                skipped = 1;
-            }
-            remaining -= skipped;
-        }
-        return true;
     }
 
     private void renderGames() {
         if (libraryList == null) return;
         libraryList.removeAllViews();
-        countView.setText(String.format(Locale.US, "%02d GAMES", games.size()));
 
-        if (games.isEmpty()) {
+        String query = searchInput == null ? "" :
+                searchInput.getText().toString().trim().toLowerCase(Locale.ROOT);
+        List<GameItem> visibleGames = new ArrayList<>();
+        for (GameItem game : games) {
+            boolean matchesQuery = query.isEmpty()
+                    || game.title.toLowerCase(Locale.ROOT).contains(query)
+                    || game.filename.toLowerCase(Locale.ROOT).contains(query);
+            boolean matchesArchitecture = "ALL".equals(architectureFilter)
+                    || ("X86".equals(architectureFilter) && game.peInfo.isX86)
+                    || ("OTHER".equals(architectureFilter) && !game.peInfo.isX86);
+            if (matchesQuery && matchesArchitecture) visibleGames.add(game);
+        }
+
+        countView.setText(visibleGames.size() == games.size()
+                ? String.format(Locale.US, "%02d GAMES", games.size())
+                : String.format(Locale.US, "%02d / %02d", visibleGames.size(), games.size()));
+
+        if (visibleGames.isEmpty()) {
             LinearLayout empty = new LinearLayout(this);
             empty.setOrientation(LinearLayout.VERTICAL);
             empty.setGravity(Gravity.CENTER);
@@ -504,13 +511,18 @@ public class MainActivity extends Activity {
             TextView icon = text("⌁", 30, GREEN, true);
             empty.addView(icon);
 
-            TextView title = text("Your library is waiting", 16, TEXT, true);
+            boolean libraryEmpty = games.isEmpty();
+            TextView title = text(libraryEmpty ? "Your library is waiting"
+                    : "No matching games", 16, TEXT, true);
             LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             titleParams.topMargin = dp(8);
             empty.addView(title, titleParams);
 
-            TextView detail = text("Add a folder to discover your .exe games.", 12, MUTED, false);
+            TextView detail = text(libraryEmpty
+                    ? "Add a folder to discover your .exe games."
+                    : "Try another search or select the ALL filter.",
+                    12, MUTED, false);
             LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             detailParams.topMargin = dp(5);
@@ -519,13 +531,43 @@ public class MainActivity extends Activity {
             return;
         }
 
-        for (GameItem game : games) {
+        for (GameItem game : visibleGames) {
             libraryList.addView(gameRow(game));
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams)
                     libraryList.getChildAt(libraryList.getChildCount() - 1).getLayoutParams();
             params.bottomMargin = dp(9);
             libraryList.getChildAt(libraryList.getChildCount() - 1).setLayoutParams(params);
         }
+    }
+
+    private TextView filterChip(String label, String filter) {
+        TextView chip = text(label, 10, MUTED, true);
+        chip.setGravity(Gravity.CENTER);
+        chip.setPadding(dp(12), dp(9), dp(12), dp(9));
+        chip.setBackground(round(PANEL, 10));
+        chip.setOnClickListener(v -> {
+            architectureFilter = filter;
+            updateFilterStyles();
+            renderGames();
+        });
+        return chip;
+    }
+
+    private void addFilterSpacing(LinearLayout row) {
+        View spacer = new View(this);
+        row.addView(spacer, new LinearLayout.LayoutParams(dp(7), dp(1)));
+    }
+
+    private void updateFilterStyles() {
+        if (filterAll == null || filterX86 == null || filterOther == null) return;
+        styleFilterChip(filterAll, "ALL".equals(architectureFilter));
+        styleFilterChip(filterX86, "X86".equals(architectureFilter));
+        styleFilterChip(filterOther, "OTHER".equals(architectureFilter));
+    }
+
+    private void styleFilterChip(TextView chip, boolean active) {
+        chip.setTextColor(active ? BG : MUTED);
+        chip.setBackground(round(active ? GREEN : PANEL, 10));
     }
 
     private View gameRow(GameItem game) {
@@ -680,9 +722,10 @@ public class MainActivity extends Activity {
         final String title;
         final String filename;
         final Uri uri;
-        final PeInfo peInfo;
+        final PeExecutableInspector.PeInfo peInfo;
 
-        GameItem(String title, String filename, Uri uri, PeInfo peInfo) {
+        GameItem(String title, String filename, Uri uri,
+                 PeExecutableInspector.PeInfo peInfo) {
             this.title = title;
             this.filename = filename;
             this.uri = uri;
@@ -690,22 +733,5 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static final class PeInfo {
-        final String badge;
-        final String description;
-        final boolean isX86;
-        final boolean isX64;
 
-        PeInfo(String badge, String description, boolean isX86, boolean isX64) {
-            this.badge = badge;
-            this.description = description;
-            this.isX86 = isX86;
-            this.isX64 = isX64;
-        }
-
-        static PeInfo unknown() {
-            return new PeInfo("UNKNOWN", "Windows executable type not identified",
-                    false, false);
-        }
-    }
 }
