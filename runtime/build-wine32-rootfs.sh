@@ -21,17 +21,19 @@ EXTRACTED="$WORK/extracted"
 ROOTFS="$WORK/rootfs"
 mkdir -p "$EXTRACTED" "$ROOTFS" "$(dirname "$OUTPUT_ZIP")"
 
-shopt -s nullglob
-DEBS=(/var/cache/apt/archives/*.deb)
-if [[ ${#DEBS[@]} -eq 0 ]]; then
+# Avoid Bash's nounset edge case for an empty array when nullglob is enabled.
+# Read package paths as NUL-delimited records so spaces and unusual names are safe.
+if ! find /var/cache/apt/archives -maxdepth 1 -type f -name '*.deb' -print -quit | grep -q .; then
   echo "APT did not download any Debian packages for Wine32." >&2
   exit 1
 fi
 
-for package in "${DEBS[@]}"; do
+DEB_COUNT="$(find /var/cache/apt/archives -maxdepth 1 -type f -name '*.deb' | wc -l)"
+echo "[Wine32] Extracting $DEB_COUNT downloaded Debian packages"
+while IFS= read -r -d '' package; do
   echo "[Wine32] Extracting $(basename "$package")"
   dpkg-deb -x "$package" "$EXTRACTED"
-done
+done < <(find /var/cache/apt/archives -maxdepth 1 -type f -name '*.deb' -print0 | sort -z)
 
 # Keep package symlinks while assembling the rootfs. The ZIP packager resolves
 # valid links inside this rootfs and skips dangling optional configuration links.
