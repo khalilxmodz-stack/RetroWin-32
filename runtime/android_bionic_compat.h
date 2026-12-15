@@ -1,11 +1,18 @@
 #ifndef RETROWIN_BOX86_ANDROID_MATH_COMPAT_H
 #define RETROWIN_BOX86_ANDROID_MATH_COMPAT_H
 
+/* Enable GNU declarations before this forced-include header pulls system headers. */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 #include <math.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <sched.h>
 #include <elf.h>
+#include <spawn.h>
+#include <sys/types.h>
 
 /*
  * Bionic exposes the standard isinf/isnan functions. Converting a float to
@@ -26,19 +33,53 @@
 
 
 /*
- * Android does not implement System V IPC. Box86's IPC fallback maps one
- * guest shared-memory subcall to semget(); return the Linux ENOSYS result
- * rather than referencing an unavailable Bionic symbol.
+ * Bionic intentionally omits System V IPC. Keep Box86's wrapper symbols
+ * buildable, but report the POSIX libc error convention (-1 + errno), not
+ * a raw negative kernel errno.
  */
 #ifndef semget
 static inline int retrowin_android_semget(int key, int count, int flags) {
     (void)key;
     (void)count;
     (void)flags;
-    return -ENOSYS;
+    errno = ENOSYS;
+    return -1;
 }
 #define semget(key, count, flags) \
     retrowin_android_semget((key), (count), (flags))
+#endif
+
+#ifndef semctl
+static inline int retrowin_android_semctl(int semid, int semnum, int cmd, ...) {
+    (void)semid;
+    (void)semnum;
+    (void)cmd;
+    errno = ENOSYS;
+    return -1;
+}
+#define semctl retrowin_android_semctl
+#endif
+
+/*
+ * Bionic added posix_spawnp in API 28. RetroWin targets API 23, so resolve it
+ * at runtime instead of creating an API-28 link-time dependency. On older
+ * Android releases Box86 receives the standard posix_spawn error code.
+ */
+#if defined(__ANDROID__) && defined(__ANDROID_API__) && (__ANDROID_API__ < 28)
+static inline int posix_spawnp(pid_t *pid, const char *file,
+                               const posix_spawn_file_actions_t *actions,
+                               const posix_spawnattr_t *attrp,
+                               char *const argv[], char *const envp[]) {
+    typedef int (*retrowin_spawnp_fn)(
+        pid_t *, const char *, const posix_spawn_file_actions_t *,
+        const posix_spawnattr_t *, char *const [], char *const []);
+    retrowin_spawnp_fn native_spawnp =
+        (retrowin_spawnp_fn)dlsym(RTLD_DEFAULT, "posix_spawnp");
+    if (native_spawnp) {
+        return native_spawnp(pid, file, actions, attrp, argv, envp);
+    }
+    return ENOSYS;
+}
 #endif
 
 /*
