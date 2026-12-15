@@ -1,0 +1,504 @@
+package com.retrowin.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import androidx.documentfile.provider.DocumentFile;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class MainActivity extends Activity {
+    private static final int REQUEST_GAME_FOLDER = 101;
+    private static final String PREFS = "retrowin_library";
+    private static final String KEY_TREE_URI = "game_tree_uri";
+
+    private static final int BG = Color.rgb(8, 10, 14);
+    private static final int PANEL = Color.rgb(18, 22, 29);
+    private static final int PANEL_LIGHT = Color.rgb(25, 31, 40);
+    private static final int TEXT = Color.rgb(242, 245, 239);
+    private static final int MUTED = Color.rgb(145, 155, 165);
+    private static final int GREEN = Color.rgb(164, 243, 107);
+    private static final int BORDER = Color.rgb(42, 50, 60);
+
+    private final ExecutorService scanner = Executors.newSingleThreadExecutor();
+    private final List<GameItem> games = new ArrayList<>();
+
+    private LinearLayout libraryList;
+    private TextView countView;
+    private TextView statusView;
+    private TextView folderView;
+
+    static {
+        System.loadLibrary("retrowin");
+    }
+
+    private static native String nativeEngineStatus();
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        getWindow().getDecorView().setSystemUiVisibility(0);
+        buildScreen();
+
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String saved = prefs.getString(KEY_TREE_URI, null);
+        if (saved != null && !saved.isEmpty()) {
+            folderView.setText("SOURCE  /  " + saved);
+            scanFolder(Uri.parse(saved));
+        } else {
+            renderGames();
+        }
+    }
+
+    private void buildScreen() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(BG);
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(20), dp(20), dp(20), dp(30));
+        scroll.addView(page, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+
+        LinearLayout brand = new LinearLayout(this);
+        brand.setOrientation(LinearLayout.HORIZONTAL);
+        brand.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView logo = text("RETROWIN", 20, TEXT, true);
+        logo.setLetterSpacing(0.06f);
+        brand.addView(logo);
+
+        TextView version = text("32", 12, BG, true);
+        version.setGravity(Gravity.CENTER);
+        version.setPadding(dp(7), dp(4), dp(7), dp(4));
+        version.setBackground(round(GREEN, 7));
+        LinearLayout.LayoutParams versionParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        versionParams.leftMargin = dp(8);
+        brand.addView(version, versionParams);
+
+        header.addView(brand, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        TextView architecture = text("ARMV7  /  ANDROID", 10, GREEN, true);
+        architecture.setPadding(dp(10), dp(8), dp(10), dp(8));
+        architecture.setBackground(round(Color.rgb(24, 39, 25), 18));
+        header.addView(architecture);
+        page.addView(header);
+
+        TextView eyebrow = text("THE CLASSIC PC GAME HUB", 10, GREEN, true);
+        eyebrow.setLetterSpacing(0.16f);
+        LinearLayout.LayoutParams eyebrowParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        eyebrowParams.topMargin = dp(34);
+        page.addView(eyebrow, eyebrowParams);
+
+        TextView headline = text("Your old games.\nA new home.", 34, TEXT, true);
+        headline.setLineSpacing(dp(1), 1.0f);
+        LinearLayout.LayoutParams headlineParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        headlineParams.topMargin = dp(10);
+        page.addView(headline, headlineParams);
+
+        TextView intro = text(
+                "Build your library of classic Windows games and keep every install in one place.",
+                14, MUTED, false
+        );
+        intro.setLineSpacing(dp(4), 1.0f);
+        LinearLayout.LayoutParams introParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        introParams.topMargin = dp(10);
+        page.addView(intro, introParams);
+
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setPadding(dp(18), dp(18), dp(18), dp(18));
+        hero.setBackground(roundGradient(
+                new int[]{Color.rgb(31, 47, 34), Color.rgb(19, 26, 28)}, 18
+        ));
+        LinearLayout.LayoutParams heroParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        heroParams.topMargin = dp(26);
+        page.addView(hero, heroParams);
+
+        TextView heroTag = text("YOUR LIBRARY  /  LOCAL STORAGE", 10, GREEN, true);
+        heroTag.setLetterSpacing(0.10f);
+        hero.addView(heroTag);
+
+        TextView heroTitle = text("Bring your classics together.", 20, TEXT, true);
+        LinearLayout.LayoutParams heroTitleParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        heroTitleParams.topMargin = dp(10);
+        hero.addView(heroTitle, heroTitleParams);
+
+        TextView heroBody = text(
+                "Choose a game folder. RetroWin will look inside it for Windows .exe files.",
+                13, Color.rgb(190, 200, 188), false
+        );
+        heroBody.setLineSpacing(dp(3), 1.0f);
+        LinearLayout.LayoutParams heroBodyParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        heroBodyParams.topMargin = dp(7);
+        hero.addView(heroBody, heroBodyParams);
+
+        TextView addButton = button("+   ADD GAME FOLDER", GREEN, BG);
+        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
+        addParams.topMargin = dp(18);
+        hero.addView(addButton, addParams);
+        addButton.setOnClickListener(v -> chooseGameFolder());
+
+        folderView = text("SOURCE  /  NO FOLDER SELECTED", 10, MUTED, false);
+        folderView.setMaxLines(2);
+        LinearLayout.LayoutParams folderParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        folderParams.topMargin = dp(12);
+        page.addView(folderView, folderParams);
+
+        LinearLayout sectionHeader = new LinearLayout(this);
+        sectionHeader.setGravity(Gravity.CENTER_VERTICAL);
+        sectionHeader.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sectionParams.topMargin = dp(30);
+        page.addView(sectionHeader, sectionParams);
+
+        TextView libraryTitle = text("YOUR LIBRARY", 13, TEXT, true);
+        libraryTitle.setLetterSpacing(0.10f);
+        sectionHeader.addView(libraryTitle, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        countView = text("00 GAMES", 10, GREEN, true);
+        sectionHeader.addView(countView);
+
+        libraryList = new LinearLayout(this);
+        libraryList.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        listParams.topMargin = dp(13);
+        page.addView(libraryList, listParams);
+
+        statusView = text("READY  /  ADD A FOLDER TO SCAN FOR EXE FILES", 10, MUTED, false);
+        statusView.setLineSpacing(dp(3), 1.0f);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        statusParams.topMargin = dp(18);
+        page.addView(statusView, statusParams);
+
+        View divider = new View(this);
+        divider.setBackgroundColor(BORDER);
+        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        dividerParams.topMargin = dp(26);
+        page.addView(divider, dividerParams);
+
+        TextView footer = text(
+                "RETROWIN 32  •  EARLY DEVELOPMENT\nThe game launcher and EXE scanner are being built first. Windows game execution requires the separate ARM32 compatibility runtime.",
+                10, MUTED, false
+        );
+        footer.setLineSpacing(dp(4), 1.0f);
+        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        footerParams.topMargin = dp(14);
+        page.addView(footer, footerParams);
+
+        setContentView(scroll);
+    }
+
+    private void chooseGameFolder() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(intent, REQUEST_GAME_FOLDER);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_GAME_FOLDER || resultCode != RESULT_OK
+                || data == null || data.getData() == null) {
+            return;
+        }
+
+        Uri treeUri = data.getData();
+        int flags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
+        try {
+            getContentResolver().takePersistableUriPermission(treeUri, flags);
+        } catch (SecurityException ignored) {
+            // Some document providers do not offer persistable permissions.
+        }
+
+        getSharedPreferences(PREFS, MODE_PRIVATE)
+                .edit().putString(KEY_TREE_URI, treeUri.toString()).apply();
+        folderView.setText("SOURCE  /  " + treeUri);
+        scanFolder(treeUri);
+    }
+
+    private void scanFolder(Uri treeUri) {
+        statusView.setText("SCANNING  /  SEARCHING FOR WINDOWS EXECUTABLES...");
+        scanner.execute(() -> {
+            List<GameItem> found = new ArrayList<>();
+            try {
+                DocumentFile root = DocumentFile.fromTreeUri(this, treeUri);
+                if (root == null || !root.canRead()) {
+                    throw new IllegalStateException("This folder cannot be read.");
+                }
+                scanDirectory(root, found, 0);
+                runOnUiThread(() -> {
+                    games.clear();
+                    games.addAll(found);
+                    renderGames();
+                    statusView.setText(found.isEmpty()
+                            ? "SCAN COMPLETE  /  NO EXE FILES FOUND"
+                            : "SCAN COMPLETE  /  " + found.size() + " EXE FILE(S) FOUND");
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> statusView.setText(
+                        "SCAN FAILED  /  " + safeMessage(error)));
+            }
+        });
+    }
+
+    private void scanDirectory(DocumentFile directory, List<GameItem> found, int depth) {
+        if (depth > 9 || found.size() >= 2500) return;
+
+        DocumentFile[] children;
+        try {
+            children = directory.listFiles();
+        } catch (Exception ignored) {
+            return;
+        }
+
+        for (DocumentFile child : children) {
+            if (found.size() >= 2500) return;
+            try {
+                if (child.isDirectory()) {
+                    scanDirectory(child, found, depth + 1);
+                } else if (child.isFile()) {
+                    String filename = child.getName();
+                    if (filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".exe")) {
+                        found.add(new GameItem(prettyGameName(filename), filename, child.getUri()));
+                    }
+                }
+            } catch (SecurityException ignored) {
+                // Skip folders/files that a document provider refuses to expose.
+            }
+        }
+    }
+
+    private void renderGames() {
+        if (libraryList == null) return;
+        libraryList.removeAllViews();
+        countView.setText(String.format(Locale.US, "%02d GAMES", games.size()));
+
+        if (games.isEmpty()) {
+            LinearLayout empty = new LinearLayout(this);
+            empty.setOrientation(LinearLayout.VERTICAL);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(dp(18), dp(28), dp(18), dp(28));
+            empty.setBackground(round(PANEL, 16));
+
+            TextView icon = text("⌁", 30, GREEN, true);
+            empty.addView(icon);
+
+            TextView title = text("Your library is waiting", 16, TEXT, true);
+            LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            titleParams.topMargin = dp(8);
+            empty.addView(title, titleParams);
+
+            TextView detail = text("Add a folder to discover your .exe games.", 12, MUTED, false);
+            LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            detailParams.topMargin = dp(5);
+            empty.addView(detail, detailParams);
+            libraryList.addView(empty);
+            return;
+        }
+
+        for (GameItem game : games) {
+            libraryList.addView(gameRow(game));
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams)
+                    libraryList.getChildAt(libraryList.getChildCount() - 1).getLayoutParams();
+            params.bottomMargin = dp(9);
+            libraryList.getChildAt(libraryList.getChildCount() - 1).setLayoutParams(params);
+        }
+    }
+
+    private View gameRow(GameItem game) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(dp(13), dp(13), dp(13), dp(13));
+        row.setBackground(round(PANEL, 14));
+
+        TextView tile = text(shortMark(game.title), 14, GREEN, true);
+        tile.setGravity(Gravity.CENTER);
+        tile.setBackground(round(Color.rgb(34, 48, 37), 11));
+        row.addView(tile, new LinearLayout.LayoutParams(dp(45), dp(45)));
+
+        LinearLayout details = new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        detailParams.leftMargin = dp(12);
+        row.addView(details, detailParams);
+
+        TextView name = text(game.title, 14, TEXT, true);
+        details.addView(name);
+        TextView filename = text(game.filename, 10, MUTED, false);
+        LinearLayout.LayoutParams filenameParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        filenameParams.topMargin = dp(4);
+        details.addView(filename, filenameParams);
+
+        TextView action = text("INFO", 10, GREEN, true);
+        action.setGravity(Gravity.CENTER);
+        action.setPadding(dp(10), dp(8), dp(10), dp(8));
+        action.setBackground(round(Color.rgb(30, 43, 32), 8));
+        row.addView(action);
+
+        row.setOnClickListener(v -> showRuntimeInfo(game));
+        return row;
+    }
+
+    private void showRuntimeInfo(GameItem game) {
+        String engine;
+        try {
+            engine = nativeEngineStatus();
+        } catch (Throwable error) {
+            engine = "Native ARM32 bridge could not be loaded.";
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle(game.title)
+                .setMessage("Executable found:\n" + game.filename
+                        + "\n\n" + engine
+                        + "\n\nThis early build can find and catalogue EXE files. "
+                        + "It cannot run Windows games until the ARM32 Wine/Box86 runtime is integrated.")
+                .setPositiveButton("GOT IT", (dialog, which) -> dialog.dismiss())
+                .show();
+    }
+
+    private String prettyGameName(String filename) {
+        String key = filename.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        if (key.equals("gta3") || key.equals("gtavc") || key.equals("gta3vc")) {
+            return "Grand Theft Auto: Vice City";
+        }
+        if (key.equals("gtasa") || key.equals("gtasap") || key.equals("gta_sa".replace("_", ""))) {
+            return "Grand Theft Auto: San Andreas";
+        }
+        if (key.equals("hl") || key.equals("halflife")) return "Half-Life";
+        if (key.equals("cstrike") || key.equals("counterstrike")) return "Counter-Strike";
+        if (key.equals("ra") || key.equals("ra95") || key.equals("redalert")) return "Command & Conquer: Red Alert";
+        if (key.equals("ra2") || key.equals("game")) return "Command & Conquer: Red Alert 2";
+
+        String base = filename.replaceFirst("(?i)\\.exe$", "")
+                .replace('_', ' ').replace('-', ' ').replace('.', ' ').trim();
+        if (base.isEmpty()) return "Unknown Windows Game";
+        String[] words = base.split("\\s+");
+        StringBuilder title = new StringBuilder();
+        for (String word : words) {
+            if (title.length() > 0) title.append(' ');
+            title.append(word.substring(0, 1).toUpperCase(Locale.ROOT));
+            if (word.length() > 1) title.append(word.substring(1));
+        }
+        return title.toString();
+    }
+
+    private String shortMark(String value) {
+        String cleaned = value.replaceAll("[^A-Za-z0-9 ]", "").trim();
+        if (cleaned.isEmpty()) return "PC";
+        String[] words = cleaned.split("\\s+");
+        if (words.length == 1) return words[0].substring(0, Math.min(2, words[0].length())).toUpperCase(Locale.ROOT);
+        return (words[0].substring(0, 1) + words[1].substring(0, 1)).toUpperCase(Locale.ROOT);
+    }
+
+    private String safeMessage(Exception error) {
+        String message = error.getMessage();
+        return message == null ? "Unable to read this folder" : message;
+    }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
+        return view;
+    }
+
+    private TextView button(String value, int background, int foreground) {
+        TextView view = text(value, 13, foreground, true);
+        view.setGravity(Gravity.CENTER);
+        view.setLetterSpacing(0.05f);
+        view.setBackground(round(background, 12));
+        view.setClickable(true);
+        view.setFocusable(true);
+        return view;
+    }
+
+    private GradientDrawable round(int color, int radiusDp) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radiusDp));
+        return drawable;
+    }
+
+    private GradientDrawable roundGradient(int[] colors, int radiusDp) {
+        GradientDrawable drawable = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, colors);
+        drawable.setCornerRadius(dp(radiusDp));
+        drawable.setStroke(dp(1), Color.rgb(54, 76, 53));
+        return drawable;
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    @Override
+    protected void onDestroy() {
+        scanner.shutdownNow();
+        super.onDestroy();
+    }
+
+    private static final class GameItem {
+        final String title;
+        final String filename;
+        final Uri uri;
+
+        GameItem(String title, String filename, Uri uri) {
+            this.title = title;
+            this.filename = filename;
+            this.uri = uri;
+        }
+    }
+}
