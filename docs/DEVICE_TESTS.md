@@ -23,9 +23,13 @@ Run this checklist on a real 32-bit ARM Android phone after installing the ARMv7
 - [ ] `box86 --version` completes successfully on the physical ARM32 phone.
 - [ ] A simple x86 Linux ELF test program runs through Box86.
 
-## Wine/game checks (not yet available)
+## Wine runtime checks
 
-- [ ] A compatible 32-bit x86 Wine runtime initializes.
+- [ ] Download the retrowin-wine32-rootfs ZIP artifact from the same successful Actions run as the APK.
+- [ ] Import the ZIP using Import Wine32 Rootfs.
+- [ ] Invalid ZIP paths and an invalid Wine binary checksum are rejected.
+- [ ] The app validates the i386 Wine ELF loader and built-in DLL files.
+- [ ] Test Wine Through Box86 completes and displays the Wine version on the physical ARM32 phone.
 - [ ] A minimal 32-bit Windows GUI test application opens through Wine.
 - [ ] Audio, rendering and input work.
 - [ ] Half-Life and Counter-Strike 1.6 are tested separately.

@@ -37,6 +37,20 @@ jobs:
           yes | sdkmanager --licenses
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
+      - name: Build Debian i386 Wine32 rootfs
+        run: |
+          mkdir -p runtime
+          docker run --rm \
+            -v "$PWD/runtime:/workspace/runtime" \
+            debian:bookworm-slim \
+            bash /workspace/runtime/build-wine32-rootfs.sh /workspace/runtime/retrowin-wine32-rootfs.zip
+
+      - name: Verify Wine32 rootfs archive
+        run: |
+          test -s runtime/retrowin-wine32-rootfs.zip
+          unzip -t runtime/retrowin-wine32-rootfs.zip
+          test -s runtime/retrowin-wine32-rootfs.zip.sha256
+
       - name: Fetch pinned Box86 source
         run: |
           git clone --filter=blob:none https://github.com/ptitSeb/box86.git runtime/box86-upstream
@@ -74,5 +88,15 @@ jobs:
         with:
           name: retrowin-32-armv7-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Wine32 Linux rootfs
+        uses: actions/upload-artifact@v4
+        with:
+          name: retrowin-wine32-rootfs
+          path: |
+            runtime/retrowin-wine32-rootfs.zip
+            runtime/retrowin-wine32-rootfs.zip.sha256
           if-no-files-found: error
           retention-days: 14

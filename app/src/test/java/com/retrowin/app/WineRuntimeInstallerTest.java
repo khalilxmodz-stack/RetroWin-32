@@ -1,0 +1,124 @@
+package com.retrowin.app;
+
+import org.junit.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.security.MessageDigest;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+public class WineRuntimeInstallerTest {
+    @Test
+    public void installsValidatedI386Rootfs() throws Exception {
+        File appFiles = temporaryDirectory();
+        byte[] wineBinary = elf32I386(3);
+        File root = WineRuntimeInstaller.install(
+                new ByteArrayInputStream(createArchive(wineBinary, false, false)), appFiles);
+
+        assertEquals(null, WineRuntimeInstaller.validate(root));
+        assertTrue(WineRuntimeInstaller.isInstalled(appFiles));
+        assertTrue(new File(root, "usr/lib/i386-linux-gnu/wine/i386-windows/kernel32.dll").isFile());
+    }
+
+    @Test
+    public void rejectsPathTraversalEntries() throws Exception {
+        File appFiles = temporaryDirectory();
+        try {
+            WineRuntimeInstaller.install(
+                    new ByteArrayInputStream(createArchive(elf32I386(3), true, false)), appFiles);
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("traversal"));
+            assertFalse(new File(appFiles.getParentFile(), "escape.txt").exists());
+            return;
+        }
+        throw new AssertionError("Path traversal ZIP should be rejected.");
+    }
+
+    @Test
+    public void rejectsWrongElfArchitecture() throws Exception {
+        File appFiles = temporaryDirectory();
+        try {
+            WineRuntimeInstaller.install(
+                    new ByteArrayInputStream(createArchive(elf32I386(62), false, false)), appFiles);
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("32-bit x86"));
+            return;
+        }
+        throw new AssertionError("Non-i386 Wine executable should be rejected.");
+    }
+
+    @Test
+    public void rejectsManifestChecksumMismatch() throws Exception {
+        File appFiles = temporaryDirectory();
+        try {
+            WineRuntimeInstaller.install(
+                    new ByteArrayInputStream(createArchive(elf32I386(3), false, true)), appFiles);
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("checksum"));
+            return;
+        }
+        throw new AssertionError("A mismatched Wine binary hash should be rejected.");
+    }
+
+    private File temporaryDirectory() throws IOException {
+        File base = File.createTempFile("retrowin-wine-test", "dir");
+        if (!base.delete() || !base.mkdirs()) throw new IOException("Cannot create test directory.");
+        return base;
+    }
+
+    private byte[] createArchive(byte[] wineBinary, boolean addTraversal, boolean corruptHash)
+            throws Exception {
+        String hash = sha256(wineBinary);
+        if (corruptHash) hash = "00" + hash.substring(2);
+        String manifest = "format=retrowin-wine32-rootfs-v1\n"
+                + "distribution=Debian 12 Bookworm\n"
+                + "architecture=i386\n"
+                + "wine_package_version=8.0-test\n"
+                + "wine_binary_sha256=" + hash + "\n";
+
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            entry(zip, "usr/lib/wine/wine", wineBinary);
+            entry(zip, "lib/ld-linux.so.2", new byte[]{1, 2, 3, 4});
+            entry(zip, "usr/lib/i386-linux-gnu/wine/i386-windows/kernel32.dll", new byte[]{1});
+            entry(zip, "usr/lib/i386-linux-gnu/wine/i386-windows/ntdll.dll", new byte[]{1});
+            entry(zip, "usr/lib/i386-linux-gnu/wine/i386-unix/ntdll.so", new byte[]{1});
+            entry(zip, "RETROWIN_WINE32_ROOTFS.txt", manifest.getBytes("UTF-8"));
+            if (addTraversal) entry(zip, "../escape.txt", new byte[]{1});
+        }
+        return bytes.toByteArray();
+    }
+
+    private void entry(ZipOutputStream zip, String name, byte[] data) throws IOException {
+        zip.putNextEntry(new ZipEntry(name));
+        zip.write(data);
+        zip.closeEntry();
+    }
+
+    private byte[] elf32I386(int machine) {
+        byte[] header = new byte[32];
+        header[0] = 0x7f;
+        header[1] = 'E';
+        header[2] = 'L';
+        header[3] = 'F';
+        header[4] = 1;
+        header[5] = 1;
+        header[18] = (byte) (machine & 0xff);
+        header[19] = (byte) ((machine >>> 8) & 0xff);
+        return header;
+    }
+
+    private String sha256(byte[] data) throws Exception {
+        byte[] hash = MessageDigest.getInstance("SHA-256").digest(data);
+        StringBuilder result = new StringBuilder();
+        for (byte value : hash) result.append(String.format("%02x", value & 0xff));
+        return result.toString();
+    }
+}

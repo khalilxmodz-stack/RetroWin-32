@@ -1,61 +1,65 @@
 # RetroWin 32
 
-RetroWin 32 is an Android ARM32 launcher project for organising and, over time, running classic Windows PC games.
+RetroWin 32 is an Android ARM32 launcher project for organising and running classic Windows PC games.
 
-> **Development status:** The dark launcher, folder picker, recursive EXE discovery, searchable game library, architecture filters, and validated Windows PE architecture detection are implemented. The pinned Box86 engine is built for Android ARM32 and packaged in CI. The library labels 32-bit x86 and 64-bit x64 executables separately. **Windows game execution is not ready yet:** a compatible 32-bit x86 Wine runtime, its Linux userspace dependencies, and graphics/audio integration are still required.
+> **Development status:** The launcher, searchable game library, validated PE inspection, and Android ARM32 Box86 runtime are implemented. CI also builds a separate Debian Bookworm i386 Wine32 rootfs containing Wine's Linux dependencies and built-in Windows DLLs. The app can import that ZIP into private storage and test wine --version through Box86. **Game execution is still experimental:** graphics, audio, input and physical-device compatibility must be completed and tested before games are advertised as playable.
 
 ## Current target
 
-- Android devices using 32-bit ARM (`armeabi-v7a`).
+- Android devices using 32-bit ARM (armeabi-v7a).
 - Android 6.0 (API 23) and newer.
 - Dark gaming launcher and local game library.
 - User-selected game folders through Android's Storage Access Framework.
-- Recursive discovery of Windows `.exe` files through Android's Storage Access Framework.
-- Validated PE-header inspection to identify x86 (32-bit), x64 (64-bit), Windows ARM and unknown/corrupt files.
-- Searchable game library with filters for x86 games and other executable architectures.
-- Box86 ARM32 engine, with a NEON dynamic-recompiler build and an interpreter fallback.
+- Recursive discovery of Windows EXE files.
+- Validated PE-header inspection for x86, x64, Windows ARM and unknown/corrupt files.
+- Searchable library with architecture filters.
+- Box86 ARM32 engine with NEON dynamic-recompiler and interpreter variants.
+- Optional Debian Bookworm Wine 8 i386 rootfs, including glibc, Linux dependencies, Wine Unix modules and built-in Windows DLLs.
+- In-app ZIP import with path-traversal protection, ELF32/i386 validation and a SHA-256 check for the Wine loader.
+- Device-side Wine startup smoke test through Box86 using a private Wine prefix and app-private HOME/TMP directories.
 
 ## Build
 
-GitHub Actions pins and builds upstream Box86 for Android ARM32, packages both variants in the APK, then verifies the native ABI and bundled runtime assets.
+GitHub Actions builds Box86 for Android ARM32, builds and tests the Debian Wine32 rootfs, runs JVM unit tests, builds the APK and uploads two separate artifacts.
 
-The APK contains:
-- `lib/armeabi-v7a/libretrowin.so` (RetroWin JNI bridge).
-- `assets/runtime/box86-neon` (ARMv7 + NEON dynamic recompiler).
-- `assets/runtime/box86-interpreter` (ARMv7 interpreter fallback).
-- The upstream Box86 MIT license and build revision.
+The APK contains the RetroWin JNI bridge and both Box86 variants. The Wine32 rootfs is deliberately delivered separately because it is much larger than the launcher.
 
-To build locally with Android SDK, NDK 27.2.12479018, CMake 3.22.1 and JDK 17, first build Box86 as documented in [runtime/README.md](runtime/README.md), then run:
+To build locally with Android SDK, NDK 27.2.12479018, CMake 3.22.1 and JDK 17, build Box86 as documented in runtime/README.md, then run:
 
 ```bash
-gradle clean assembleDebug
+gradle clean testDebugUnitTest assembleDebug
 ```
 
-APK output:
+## Installing Wine32
 
-```
-app/build/outputs/apk/debug/app-debug.apk
-```
+Download both artifacts from the same successful GitHub Actions run:
+
+- retrowin-32-armv7-debug — the Android APK.
+- retrowin-wine32-rootfs — the Debian i386 Wine runtime ZIP and SHA-256 file.
+
+Install the APK, tap **Import Wine32 Rootfs**, and choose the ZIP. Then tap **Test Wine Through Box86**. The app checks the Wine ELF architecture, glibc loader, built-in DLLs and loader checksum before importing; it only reports a Wine test pass when wine --version exits successfully on the device.
+
+The rootfs contains Debian's Wine built-in DLLs, including kernel32.dll and ntdll.dll. It does not include Microsoft proprietary redistributables. This milestone tests Wine's command-line startup only; it does not provide the Android graphics, audio or touch-input bridge required by games.
 
 ## Important compatibility boundary
 
-Box86 translates x86 **Linux ELF** programs; it is not a Windows `.exe` loader. Wine supplies Windows API compatibility and must itself run as a 32-bit x86 Linux program through Box86. A graphics and audio path is also required for games. The app therefore reports Box86 startup readiness separately and does not advertise an EXE as playable until Wine is integrated and tested.
+Box86 translates x86 Linux ELF programs; it is not a Windows EXE loader. Wine supplies Windows API compatibility and must itself run as a 32-bit x86 Linux program through Box86. The app does not advertise discovered EXEs as playable until Wine startup, graphics, audio and input have been verified on physical ARM32 hardware.
 
 ## Roadmap
 
-1. **Launcher foundation:** ARM32 APK, folder picker, EXE scanner, searchable library and architecture filters.
-2. **PE validation:** isolated PE32/PE32+ inspection with JVM unit tests for valid, unsupported and malformed executable headers.
-3. **Box86 foundation:** pinned upstream ARM32 Android builds, NEON and interpreter variants, APK packaging and startup smoke check.
-4. **Wine runtime:** integrate a compatible 32-bit x86 Wine build and a controlled Linux userspace/runtime layout.
-5. **Graphics and audio:** investigate legacy DirectX-to-OpenGL ES translation and audio output.
-6. **Controls and compatibility:** touchscreen mapping, then title-by-title tests starting with Half-Life and Counter-Strike 1.6.
+1. Launcher foundation: ARM32 APK, folder picker, EXE scanner, searchable library and architecture filters.
+2. PE validation: isolated PE32/PE32+ inspection and JVM tests.
+3. Box86 foundation: pinned ARM32 Android builds, NEON and interpreter variants.
+4. Wine runtime: Debian i386 rootfs artifact, app-private ZIP installer, DLL checks and Box86/Wine smoke test.
+5. Graphics and audio: connect Wine windowing and DirectDraw/Direct3D to Android surfaces and OpenGL ES; add sound.
+6. Controls and compatibility: touchscreen mapping, then tests starting with Half-Life and Counter-Strike 1.6.
 
-Game compatibility varies by Android version, CPU features, GPU driver, and game build. No Windows game is marked as working until tested on physical ARM32 hardware. Users must supply their own legally obtained game files.
+Game compatibility varies by Android version, CPU features, GPU driver and game build. No Windows game is marked as working until tested on physical ARM32 hardware. Users must supply their own legally obtained game files.
 
 ## Third-party components
 
-- [Box86](https://github.com/ptitSeb/box86) — MIT license; source revision is pinned in `runtime/box86.commit`.
-- Wine is not bundled yet; its license and source revision will be documented when integrated.
+- Box86 — MIT license; source revision is pinned in runtime/box86.commit.
+- Wine is packaged from Debian Bookworm's i386 wine32 and libwine packages. Debian package metadata: https://packages.debian.org/bookworm/i386/wine32 and https://packages.debian.org/bookworm/i386/libwine. Package copyright and license notices are retained inside the rootfs.
 
 ## Project license
 

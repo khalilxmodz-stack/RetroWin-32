@@ -35,9 +35,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends Activity {
     private static final int REQUEST_GAME_FOLDER = 101;
+    private static final int REQUEST_WINE_ARCHIVE = 102;
     private static final String PREFS = "retrowin_library";
     private static final String KEY_TREE_URI = "game_tree_uri";
 
@@ -61,6 +63,7 @@ public class MainActivity extends Activity {
     private TextView statusView;
     private TextView folderView;
     private TextView engineView;
+    private TextView wineStatusView;
     private String box86RuntimeStatus = "BOX86 / NOT CHECKED";
 
     static {
@@ -282,6 +285,28 @@ public class MainActivity extends Activity {
         engineParams.topMargin = dp(14);
         page.addView(engineView, engineParams);
 
+        wineStatusView = text("WINE32  /  NOT INSTALLED", 10, MUTED, true);
+        LinearLayout.LayoutParams wineStatusParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wineStatusParams.topMargin = dp(18);
+        page.addView(wineStatusView, wineStatusParams);
+
+        TextView importWineButton = button("+   IMPORT WINE32 ROOTFS (.ZIP)", GREEN, BG);
+        LinearLayout.LayoutParams importWineParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        importWineParams.topMargin = dp(10);
+        page.addView(importWineButton, importWineParams);
+        importWineButton.setOnClickListener(v -> chooseWineRuntimeArchive());
+
+        TextView testWineButton = button("TEST WINE THROUGH BOX86", PANEL, TEXT);
+        LinearLayout.LayoutParams testWineParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        testWineParams.topMargin = dp(8);
+        page.addView(testWineButton, testWineParams);
+        testWineButton.setOnClickListener(v -> testWineRuntime());
+
+        updateWineRuntimeLabel();
+
         View divider = new View(this);
         divider.setBackgroundColor(BORDER);
         LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(
@@ -290,7 +315,7 @@ public class MainActivity extends Activity {
         page.addView(divider, dividerParams);
 
         TextView footer = text(
-                "RETROWIN 32  •  EARLY DEVELOPMENT\nBox86 is packaged separately from Wine. Windows EXE execution remains unavailable until the Wine runtime is integrated.",
+                "RETROWIN 32  •  EARLY DEVELOPMENT\nWine runs as 32-bit x86 Linux code through Box86. Graphics, audio and touch input are still separate integration stages.",
                 10, MUTED, false
         );
         footer.setLineSpacing(dp(4), 1.0f);
@@ -346,7 +371,9 @@ public class MainActivity extends Activity {
                     throw new IOException("Box86 version check exited with code " + exitCode);
                 }
 
-                String summary = "BOX86  /  READY  /  " + variant + "  •  WINE NOT INSTALLED";
+                String summary = "BOX86  /  READY  /  " + variant + "  •  "
+                        + (WineRuntimeInstaller.isInstalled(getFilesDir())
+                        ? "WINE32 INSTALLED" : "WINE32 NOT INSTALLED");
                 box86RuntimeStatus = summary + "\n" + versionOutput.toString().trim();
                 runOnUiThread(() -> {
                     if (engineView != null) engineView.setText(summary);
@@ -375,6 +402,168 @@ public class MainActivity extends Activity {
         return false;
     }
 
+    private void chooseWineRuntimeArchive() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(intent, REQUEST_WINE_ARCHIVE);
+    }
+
+    private void installWineRuntime(Uri archiveUri) {
+        if (wineStatusView != null) {
+            wineStatusView.setText("WINE32  /  IMPORTING ROOTFS ARCHIVE...");
+        }
+        scanner.execute(() -> {
+            try (InputStream input = getContentResolver().openInputStream(archiveUri)) {
+                if (input == null) throw new IOException("Unable to open the selected ZIP archive.");
+                File rootfs = WineRuntimeInstaller.install(input, getFilesDir());
+                runOnUiThread(() -> {
+                    updateWineRuntimeLabel();
+                    if (wineStatusView != null) {
+                        wineStatusView.setText("WINE32  /  ROOTFS INSTALLED  /  TESTING THROUGH BOX86...");
+                    }
+                });
+                String version = runWineVersionCheck(rootfs);
+                runOnUiThread(() -> {
+                    if (wineStatusView != null) {
+                        wineStatusView.setText("WINE32  /  BOX86 TEST PASSED  /  " + version);
+                    }
+                    if (engineView != null) {
+                        engineView.setText("BOX86 / READY  •  WINE32 / " + version);
+                    }
+                });
+            } catch (Exception error) {
+                String message = "WINE32  /  IMPORT OR STARTUP FAILED  /  " + safeMessage(error);
+                runOnUiThread(() -> {
+                    if (wineStatusView != null) wineStatusView.setText(message);
+                    updateWineRuntimeLabel();
+                });
+            }
+        });
+    }
+
+    private void testWineRuntime() {
+        scanner.execute(() -> {
+            try {
+                File rootfs = WineRuntimeInstaller.getRoot(getFilesDir());
+                String version = runWineVersionCheck(rootfs);
+                runOnUiThread(() -> {
+                    if (wineStatusView != null) {
+                        wineStatusView.setText("WINE32  /  BOX86 TEST PASSED  /  " + version);
+                    }
+                });
+            } catch (Exception error) {
+                String message = "WINE32  /  TEST FAILED  /  " + safeMessage(error);
+                runOnUiThread(() -> {
+                    if (wineStatusView != null) wineStatusView.setText(message);
+                });
+            }
+        });
+    }
+
+    private String runWineVersionCheck(File rootfs) throws Exception {
+        String validation = WineRuntimeInstaller.validate(rootfs);
+        if (validation != null) throw new IOException(validation);
+
+        File box86 = new File(new File(getFilesDir(), "runtime"), "box86");
+        if (!box86.isFile() || !box86.canExecute()) {
+            throw new IOException("Box86 runtime is not ready on this device.");
+        }
+
+        File wine = new File(rootfs, "usr/lib/wine/wine");
+        File prefix = new File(getFilesDir(), "wineprefix32");
+        File home = new File(getFilesDir(), "wine-home");
+        File temp = new File(getCacheDir(), "wine-tmp");
+        if (!prefix.exists() && !prefix.mkdirs()) throw new IOException("Cannot create Wine prefix directory.");
+        if (!home.exists() && !home.mkdirs()) throw new IOException("Cannot create Wine home directory.");
+        if (!temp.exists() && !temp.mkdirs()) throw new IOException("Cannot create Wine temporary directory.");
+
+        String nativeWineLibs = joinPaths(
+                new File(rootfs, "lib"),
+                new File(rootfs, "lib/i386-linux-gnu"),
+                new File(rootfs, "usr/lib"),
+                new File(rootfs, "usr/lib/i386-linux-gnu"),
+                new File(rootfs, "usr/lib/i386-linux-gnu/wine/i386-unix"),
+                new File(rootfs, "usr/lib/wine")
+        );
+        String wineDlls = joinPaths(
+                new File(rootfs, "usr/lib/i386-linux-gnu/wine/i386-unix"),
+                new File(rootfs, "usr/lib/i386-linux-gnu/wine/i386-windows")
+        );
+
+        ProcessBuilder builder = new ProcessBuilder(
+                box86.getAbsolutePath(), wine.getAbsolutePath(), "--version");
+        builder.redirectErrorStream(true);
+        java.util.Map<String, String> environment = builder.environment();
+        environment.put("BOX86_LD_LIBRARY_PATH", nativeWineLibs);
+        environment.put("BOX86_PATH", new File(rootfs, "usr/lib/wine").getAbsolutePath()
+                + ":" + new File(rootfs, "usr/bin").getAbsolutePath());
+        environment.put("BOX86_LOG", "1");
+        environment.put("BOX86_NOBANNER", "1");
+        environment.put("BOX86_PREFER_WRAPPED", "1");
+        environment.put("WINEDLLPATH", wineDlls);
+        environment.put("WINEPREFIX", prefix.getAbsolutePath());
+        environment.put("WINEARCH", "win32");
+        environment.put("WINEDEBUG", "-all");
+        environment.put("HOME", home.getAbsolutePath());
+        environment.put("TMPDIR", temp.getAbsolutePath());
+        environment.put("PATH", new File(rootfs, "usr/bin").getAbsolutePath() + ":/system/bin");
+
+        Process process = builder.start();
+        AtomicBoolean finished = new AtomicBoolean(false);
+        Thread watchdog = new Thread(() -> {
+            try {
+                Thread.sleep(30000L);
+                if (!finished.get()) process.destroy();
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }, "RetroWin-Wine-watchdog");
+        watchdog.setDaemon(true);
+        watchdog.start();
+
+        StringBuilder output = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(process.getInputStream()))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (output.length() < 3500) output.append(line).append('\n');
+            }
+        } finally {
+            finished.set(true);
+            watchdog.interrupt();
+        }
+
+        int exitCode = process.waitFor();
+        if (exitCode != 0) {
+            String details = output.toString().trim();
+            throw new IOException("Box86/Wine exited with code " + exitCode
+                    + (details.isEmpty() ? "" : " — " + details));
+        }
+        String result = output.toString().trim();
+        if (result.isEmpty()) throw new IOException("Wine returned no version output.");
+        return result.replace('\n', ' ').replace('\r', ' ');
+    }
+
+    private String joinPaths(File... paths) {
+        StringBuilder result = new StringBuilder();
+        for (File path : paths) {
+            if (!path.isDirectory()) continue;
+            if (result.length() > 0) result.append(':');
+            result.append(path.getAbsolutePath());
+        }
+        return result.toString();
+    }
+
+    private void updateWineRuntimeLabel() {
+        if (wineStatusView == null) return;
+        String error = WineRuntimeInstaller.validate(WineRuntimeInstaller.getRoot(getFilesDir()));
+        wineStatusView.setText(error == null
+                ? "WINE32  /  ROOTFS INSTALLED  /  NOT YET TESTED"
+                : "WINE32  /  NOT INSTALLED  /  IMPORT ROOTFS ZIP");
+    }
+
     private void chooseGameFolder() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -385,6 +574,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_WINE_ARCHIVE) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                installWineRuntime(data.getData());
+            }
+            return;
+        }
+
         if (requestCode != REQUEST_GAME_FOLDER || resultCode != RESULT_OK
                 || data == null || data.getData() == null) {
             return;
@@ -631,7 +827,9 @@ public class MainActivity extends Activity {
                         + "\nDetected type: " + game.peInfo.description
                         + "\n\n" + engine
                         + "\n\n" + box86RuntimeStatus
-                        + "\n\nWindows game launching is not enabled yet. The project still needs a compatible 32-bit x86 Wine runtime and graphics/audio integration. Box86 alone cannot run a Windows PE file.")
+                        + "\n\nWine rootfs: " + (WineRuntimeInstaller.isInstalled(getFilesDir())
+                        ? "installed; run the Wine/Box86 test above" : "not installed")
+                        + "\n\nA Windows game still needs successful Wine startup plus Android graphics, audio and input integration. Box86 alone cannot run a Windows PE file.")
                 .setPositiveButton("GOT IT", (dialog, which) -> dialog.dismiss())
                 .show();
     }
