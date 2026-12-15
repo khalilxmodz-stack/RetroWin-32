@@ -130,6 +130,10 @@ final class WineRuntimeInstaller {
         if (!isElf32I386(preloader)) {
             return "Wine32 preloader is missing or is not a 32-bit x86 ELF binary.";
         }
+        File wineServer = new File(root, "usr/lib/wine/wineserver32");
+        if (!isElf32I386(wineServer)) {
+            return "Wine32 i386 wineserver is missing or is not a 32-bit x86 ELF binary.";
+        }
 
         File loader = new File(root, "lib/ld-linux.so.2");
         if (!loader.isFile()) {
@@ -169,6 +173,12 @@ final class WineRuntimeInstaller {
             if (expectedPreloader == null
                     || !expectedPreloader.equalsIgnoreCase(sha256(preloader))) {
                 return "Wine32 preloader checksum does not match the rootfs manifest.";
+            }
+            String expectedWineServer = manifest.get("wine_server_sha256");
+            if (!"usr/lib/wine/wineserver32".equals(manifest.get("wine_server"))
+                    || expectedWineServer == null
+                    || !expectedWineServer.equalsIgnoreCase(sha256(wineServer))) {
+                return "Wine32 server path or checksum does not match the rootfs manifest.";
             }
             if (manifest.get("wine_package_version") == null
                     || manifest.get("wine_package_version").trim().isEmpty()) {
