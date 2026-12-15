@@ -106,8 +106,10 @@ final class WineGameLauncher {
         environment.put("BOX86_PREFER_WRAPPED", "1");
         environment.put("BOX86_LOG", "0");
 
-        environment.put("WINEDLLPATH", windowsDlls.getAbsolutePath()
-                + File.pathSeparator + unixDlls.getAbsolutePath());
+        // WINEDLLPATH is the Wine installation base directory. Wine appends
+        // /i386-windows for PE builtins and /i386-unix for Unix modules itself.
+        environment.put("WINEDLLPATH",
+                new File(rootfs, "usr/lib/i386-linux-gnu/wine").getAbsolutePath());
         environment.put("WINESERVER", new File(wineLib, "wineserver32").getAbsolutePath());
         environment.put("WINEPREFIX", prefix.getAbsolutePath());
         environment.put("WINEARCH", "win32");
