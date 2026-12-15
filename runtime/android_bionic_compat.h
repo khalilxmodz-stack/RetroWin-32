@@ -3,6 +3,8 @@
 
 #include <math.h>
 #include <dlfcn.h>
+#include <errno.h>
+#include <sched.h>
 #include <elf.h>
 
 /*
@@ -20,6 +22,23 @@
 /* SHT_CHECKSUM is a standard GNU/Solaris ELF section type omitted by Bionic. */
 #ifndef SHT_CHECKSUM
 #define SHT_CHECKSUM 0x6ffffff8
+#endif
+
+
+/*
+ * Android does not implement System V IPC. Box86's IPC fallback maps one
+ * guest shared-memory subcall to semget(); return the Linux ENOSYS result
+ * rather than referencing an unavailable Bionic symbol.
+ */
+#ifndef semget
+static inline int retrowin_android_semget(int key, int count, int flags) {
+    (void)key;
+    (void)count;
+    (void)flags;
+    return -ENOSYS;
+}
+#define semget(key, count, flags) \
+    retrowin_android_semget((key), (count), (flags))
 #endif
 
 /*

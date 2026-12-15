@@ -42,7 +42,7 @@ build_variant() {
   local variant="$1"
   local dynarec="$2"
   local common_flags="-marm -march=armv7-a -mfloat-abi=softfp"
-  local c_flags="$common_flags -include $SCRIPT_DIR/android_bionic_compat.h"
+  local c_flags="$common_flags -D_GNU_SOURCE -include $SCRIPT_DIR/android_bionic_compat.h"
   local asm_flags="$common_flags"
 
   if [[ "$dynarec" == "ON" ]]; then
