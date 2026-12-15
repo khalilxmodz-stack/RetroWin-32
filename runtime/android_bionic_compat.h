@@ -15,6 +15,11 @@
 #define isnanf(value) isnan((double)(value))
 #endif
 
+/* Android's 32-bit ABI uses 64-bit off_t for app-facing file APIs. */
+#ifndef fopen64
+#define fopen64 fopen
+#endif
+
 /*
  * glibc provides sincos(), while Android Bionic does not expose it in the
  * NDK math header. Box86 uses it for x87 FSINCOS; compute both results using
