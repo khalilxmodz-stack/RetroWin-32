@@ -86,6 +86,21 @@ jobs:
           chmod 1777 "$ROOTFS/tmp"
           cp app/src/main/assets/samples/retrowin-2d-smoke.exe "$ROOTFS/tmp/retrowin-2d-smoke.exe"
 
+          WINDOWS_DLLS="$ROOTFS/usr/lib/i386-linux-gnu/wine/i386-windows"
+          UNIX_DLLS="$ROOTFS/usr/lib/i386-linux-gnu/wine/i386-unix"
+          echo "Inspecting required Wine32 builtin modules"
+          file "$ROOTFS/usr/lib/wine/wine" "$ROOTFS/usr/lib/wine/wineserver32" \
+            "$WINDOWS_DLLS/ntdll.dll" "$WINDOWS_DLLS/kernel32.dll" \
+            "$WINDOWS_DLLS/user32.dll" "$UNIX_DLLS/ntdll.so"
+          for module in ntdll.dll kernel32.dll user32.dll gdi32.dll; do
+            test -s "$WINDOWS_DLLS/$module"
+          done
+          objdump -p "$WINDOWS_DLLS/user32.dll" | grep -q 'CreateDialogParamW' || {
+            echo "The packaged user32.dll does not export CreateDialogParamW." >&2
+            exit 1
+          }
+          echo "Required i386 Wine builtin modules and user32 export are present."
+
           timeout 90s xvfb-run -a -s "-screen 0 1024x768x24" bash -euo pipefail -c '
             ROOTFS="$1"
             HOST_UID="$2"
@@ -96,10 +111,16 @@ jobs:
             sudo mount --bind /proc "$ROOTFS/proc"
             sudo mount --bind /dev "$ROOTFS/dev"
             sudo mount --bind /tmp/.X11-unix "$ROOTFS/tmp/.X11-unix"
+            mkdir -p "$ROOTFS/tmp/retrowin-wine-home" "$ROOTFS/tmp/retrowin-wine-prefix"
+            chmod 755 "$ROOTFS/tmp/retrowin-wine-home" "$ROOTFS/tmp/retrowin-wine-prefix"
             cleanup() {
-              sudo umount "$ROOTFS/tmp/.X11-unix" || true
-              sudo umount "$ROOTFS/dev" || true
-              sudo umount "$ROOTFS/proc" || true
+              sudo env WINEPREFIX=/tmp/retrowin-wine-prefix \
+                WINESERVER=/usr/lib/wine/wineserver32 \
+                chroot --userspec="$HOST_UID:$HOST_GID" "$ROOTFS" \
+                /usr/lib/wine/wineserver32 -k >/dev/null 2>&1 || true
+              sudo umount "$ROOTFS/tmp/.X11-unix" || sudo umount -l "$ROOTFS/tmp/.X11-unix" || true
+              sudo umount "$ROOTFS/dev" || sudo umount -l "$ROOTFS/dev" || true
+              sudo umount "$ROOTFS/proc" || sudo umount -l "$ROOTFS/proc" || true
             }
             trap cleanup EXIT
 
@@ -110,10 +131,12 @@ jobs:
               WINEARCH=win32 \
               WINESERVER=/usr/lib/wine/wineserver32 \
               HOME=/tmp/retrowin-wine-home \
+              USER=retrowin LOGNAME=retrowin \
               TMPDIR=/tmp \
-              WINEDLLPATH=/usr/lib/i386-linux-gnu/wine/i386-windows:/usr/lib/i386-linux-gnu/wine/i386-unix \
+              PATH=/usr/lib/wine:/usr/bin:/bin \
+              WINEDLLPATH=/usr/lib/i386-linux-gnu/wine/i386-windows:/usr/lib/i386-linux-gnu/wine/i386-unix:/usr/lib/i386-linux-gnu/wine \
               LD_LIBRARY_PATH=/lib:/lib/i386-linux-gnu:/usr/lib:/usr/lib/i386-linux-gnu:/usr/lib/i386-linux-gnu/wine/i386-unix:/usr/lib/wine \
-              WINEDEBUG=-all,+err \
+              WINEDEBUG=+loaddll,+module,+file,+err \
               "WINEDLLOVERRIDES=winealsa.drv=d;winepulse.drv=d;wineoss.drv=d;dsound=d" \
               WINEESYNC=0 WINEFSYNC=0 \
               chroot --userspec="$HOST_UID:$HOST_GID" "$ROOTFS" \
