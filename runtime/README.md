@@ -18,6 +18,7 @@ CI builds a separate Debian 12 Bookworm i386 userspace archive with:
 - `wine32:i386`, `wine32-preloader:i386` and `libwine:i386` (Wine's 32-bit x86 loader, required prelinked Wine preloader, Unix modules and built-in Windows DLLs).
 - The i386 glibc loader and i386 Linux library dependencies selected by APT.
 - Wine's X11 graphics modules: `i386-unix/winex11.so` and `i386-windows/winex11.drv`.
+- The 32-bit Windows `zlib1.dll` required by Wine's i386 `user32.dll`, copied from Debian's i686 MinGW runtime.
 - `fonts-wine` and Debian copyright/license notices.
 - A manifest with package versions and SHA-256 digests of both the Wine loader and its required preloader.
 
