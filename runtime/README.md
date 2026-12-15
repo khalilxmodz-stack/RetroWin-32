@@ -15,11 +15,11 @@ The source revision is pinned in `box86.commit`. CI checks out that exact revisi
 
 CI builds a separate Debian 12 Bookworm i386 userspace archive with:
 
-- `wine32:i386` and `libwine:i386` (Wine's 32-bit x86 loader, Unix modules and built-in Windows DLLs).
+- `wine32:i386`, `wine32-preloader:i386` and `libwine:i386` (Wine's 32-bit x86 loader, required prelinked Wine preloader, Unix modules and built-in Windows DLLs).
 - The i386 glibc loader and i386 Linux library dependencies selected by APT.
 - Wine's X11 graphics modules: `i386-unix/winex11.so` and `i386-windows/winex11.drv`.
 - `fonts-wine` and Debian copyright/license notices.
-- A manifest with package versions and the SHA-256 digest of the Wine loader.
+- A manifest with package versions and SHA-256 digests of both the Wine loader and its required preloader.
 
 Run the builder inside a Debian Bookworm container:
 

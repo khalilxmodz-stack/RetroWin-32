@@ -20,7 +20,7 @@ RetroWin 32 is an experimental Android app for running classic **32-bit x86 Wind
 3. **Wine's X11 driver** (`winex11.drv` + `winex11.so`) displays Windows windows using an X11 server.
 4. **Android display bridge:** RetroWin connects to a local loopback X11 TCP endpoint. On Android, the documented setup uses Termux:X11 plus a loopback-only `socat` bridge.
 
-The Wine rootfs is packaged separately from the APK because of its size. Import the ZIP from the same successful Actions run as the APK. The app validates the i386 loader, built-in DLLs, X11 graphics modules and Wine loader checksum before accepting it.
+The Wine rootfs is packaged separately from the APK because of its size. Import the ZIP from the same successful Actions run as the APK. The app validates the i386 loader and preloader, built-in DLLs, X11 graphics modules, and both executable checksums before accepting it.
 
 ## Android 2D window setup
 

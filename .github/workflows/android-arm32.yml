@@ -66,6 +66,7 @@ jobs:
           test -s runtime/retrowin-wine32-rootfs.zip.sha256
           unzip -l runtime/retrowin-wine32-rootfs.zip | grep -q 'usr/lib/i386-linux-gnu/wine/i386-unix/winex11.so'
           unzip -l runtime/retrowin-wine32-rootfs.zip | grep -q 'usr/lib/i386-linux-gnu/wine/i386-windows/winex11.drv'
+          unzip -l runtime/retrowin-wine32-rootfs.zip | grep -q 'usr/lib/wine/wine-preloader'
 
       - name: Run Windows GDI 2D test under Wine and Xvfb
         shell: bash

@@ -7,7 +7,7 @@ RetroWin targets Android's 32-bit ARM ABI (`armeabi-v7a`) and 32-bit x86 Windows
 - Android UI and SAF storage: Java + AndroidX DocumentFile.
 - JNI bridge: C++.
 - Box86: pinned upstream revision, with NEON dynamic-recompiler and interpreter-only ARMv7 builds.
-- Wine32: Debian Bookworm i386 rootfs with glibc loader, Wine modules, built-in Windows DLLs and X11 graphics driver files.
+- Wine32: Debian Bookworm i386 rootfs with glibc loader, the required prelinked `wine-preloader`, Wine modules, built-in Windows DLLs and X11 graphics driver files.
 - PE32 validation: only Intel x86 Windows images are eligible for launching.
 - Game folder import: copies the complete user-selected directory tree into private storage, limits size/depth/file count, checks path traversal and Windows case-insensitive filename collisions, and preserves nested EXE paths.
 - Wine execution: launches Box86 -> Wine -> PE32 EXE with the EXE's parent as the working directory, a private win32 prefix, app-private HOME/TMPDIR, DLL search path, DISPLAY, disabled audio drivers and log redirection.

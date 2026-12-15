@@ -98,6 +98,8 @@ final class WineRuntimeInstaller {
             if (validation != null) throw new IOException(validation);
 
             new File(staging, "usr/lib/wine/wine").setExecutable(true, false);
+            new File(staging, "usr/lib/wine/wine-preloader").setExecutable(true, false);
+            new File(staging, "usr/lib/wine/wine-preloader.static").setExecutable(true, false);
             new File(staging, "usr/lib/wine/wineserver").setExecutable(true, false);
             new File(staging, "usr/lib/wine/wineserver32").setExecutable(true, false);
 
@@ -124,6 +126,10 @@ final class WineRuntimeInstaller {
 
         File wine = new File(root, "usr/lib/wine/wine");
         if (!isElf32I386(wine)) return "Wine loader is missing or is not a 32-bit x86 ELF binary.";
+        File preloader = new File(root, "usr/lib/wine/wine-preloader");
+        if (!isElf32I386(preloader)) {
+            return "Wine32 preloader is missing or is not a 32-bit x86 ELF binary.";
+        }
 
         File loader = new File(root, "lib/ld-linux.so.2");
         if (!loader.isFile()) {
@@ -158,6 +164,11 @@ final class WineRuntimeInstaller {
             String actual = sha256(wine);
             if (expected == null || !expected.equalsIgnoreCase(actual)) {
                 return "Wine binary checksum does not match the rootfs manifest.";
+            }
+            String expectedPreloader = manifest.get("wine_preloader_sha256");
+            if (expectedPreloader == null
+                    || !expectedPreloader.equalsIgnoreCase(sha256(preloader))) {
+                return "Wine32 preloader checksum does not match the rootfs manifest.";
             }
             if (manifest.get("wine_package_version") == null
                     || manifest.get("wine_package_version").trim().isEmpty()) {

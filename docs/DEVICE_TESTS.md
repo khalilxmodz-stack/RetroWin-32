@@ -19,7 +19,7 @@ Run this checklist on a real 32-bit ARM Android phone after installing the ARMv7
 - [ ] APK includes Box86 NEON and interpreter assets.
 - [ ] Box86 starts successfully on this physical ARM32 device.
 - [ ] Import the Wine32 rootfs artifact from the same Actions run as the APK.
-- [ ] Importer validates i386 ELF files, Wine DLLs, X11 modules and the loader SHA-256.
+- [ ] Importer validates i386 ELF files, Wine loader + preloader, Wine DLLs, X11 modules and both SHA-256 digests.
 - [ ] Test Wine Through Box86 returns a version on the device.
 
 ## X11 display and 2D GDI test
