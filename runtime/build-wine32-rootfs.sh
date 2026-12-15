@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-OUTPUT_ZIP="\${1:-/workspace/runtime/retrowin-wine32-rootfs.zip}"
+OUTPUT_ZIP="${1:-/workspace/runtime/retrowin-wine32-rootfs.zip}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -23,12 +23,12 @@ mkdir -p "$EXTRACTED" "$ROOTFS" "$(dirname "$OUTPUT_ZIP")"
 
 shopt -s nullglob
 DEBS=(/var/cache/apt/archives/*.deb)
-if [[ \${#DEBS[@]} -eq 0 ]]; then
+if [[ ${#DEBS[@]} -eq 0 ]]; then
   echo "APT did not download any Debian packages for Wine32." >&2
   exit 1
 fi
 
-for package in "\${DEBS[@]}"; do
+for package in "${DEBS[@]}"; do
   echo "[Wine32] Extracting $(basename "$package")"
   dpkg-deb -x "$package" "$EXTRACTED"
 done
