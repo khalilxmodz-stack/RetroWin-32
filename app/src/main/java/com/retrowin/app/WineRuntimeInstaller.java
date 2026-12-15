@@ -141,12 +141,13 @@ final class WineRuntimeInstaller {
         }
         if (!loader.isFile()) return "The i386 glibc loader (ld-linux.so.2) is missing.";
 
-        File dllDirectory = new File(root, "usr/lib/i386-linux-gnu/wine/i386-windows");
+        File wineDllRoot = new File(root, "usr/lib/i386-linux-gnu/wine");
+        File dllDirectory = new File(wineDllRoot, "i386-windows");
         if (!new File(dllDirectory, "kernel32.dll").isFile()
                 || !new File(dllDirectory, "ntdll.dll").isFile()) {
             return "Wine's built-in kernel32.dll or ntdll.dll is missing.";
         }
-        File wineZlib = new File(dllDirectory, "zlib1.dll");
+        File wineZlib = new File(wineDllRoot, "zlib1.dll");
         if (!wineZlib.isFile()) {
             return "Wine's required 32-bit Windows zlib1.dll dependency is missing.";
         }
@@ -185,10 +186,10 @@ final class WineRuntimeInstaller {
                 return "Wine32 server path or checksum does not match the rootfs manifest.";
             }
             String expectedWineZlib = manifest.get("wine_zlib_sha256");
-            if (!"usr/lib/i386-linux-gnu/wine/i386-windows/zlib1.dll".equals(manifest.get("wine_zlib"))
+            if (!"usr/lib/i386-linux-gnu/wine/zlib1.dll".equals(manifest.get("wine_zlib"))
                     || expectedWineZlib == null
                     || !expectedWineZlib.equalsIgnoreCase(sha256(wineZlib))) {
-                return "Wine's i386 Windows zlib1.dll path or checksum does not match the rootfs manifest.";
+                return "Wine's i386 zlib1.dll path or checksum does not match the rootfs manifest.";
             }
             if (manifest.get("wine_package_version") == null
                     || manifest.get("wine_package_version").trim().isEmpty()) {

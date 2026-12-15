@@ -540,10 +540,11 @@ public class MainActivity extends Activity {
                 new File(rootfs, "usr/lib/i386-linux-gnu/wine/i386-unix"),
                 new File(rootfs, "usr/lib/wine")
         );
-        String wineDlls = joinPaths(
-                new File(rootfs, "usr/lib/i386-linux-gnu/wine/i386-unix"),
-                new File(rootfs, "usr/lib/i386-linux-gnu/wine/i386-windows")
-        );
+        File wineDllRoot = new File(rootfs, "usr/lib/i386-linux-gnu/wine");
+        File wineServer = new File(rootfs, "usr/lib/wine/wineserver32");
+        if (!new File(wineDllRoot, "zlib1.dll").isFile()) {
+            throw new IOException("Wine32 rootfs is incomplete: the i386 zlib1.dll dependency is missing. Re-import the latest Wine32 rootfs ZIP.");
+        }
 
         ProcessBuilder builder = new ProcessBuilder(
                 box86.getAbsolutePath(), wine.getAbsolutePath(), "--version");
@@ -555,10 +556,14 @@ public class MainActivity extends Activity {
         environment.put("BOX86_LOG", "1");
         environment.put("BOX86_NOBANNER", "1");
         environment.put("BOX86_PREFER_WRAPPED", "1");
-        environment.put("WINEDLLPATH", wineDlls);
+        environment.put("WINEDLLPATH", wineDllRoot.getAbsolutePath());
+        environment.put("WINESERVER", wineServer.getAbsolutePath());
+        environment.put("WINEDLLOVERRIDES", "winealsa.drv=d;winepulse.drv=d;wineoss.drv=d;dsound=d");
         environment.put("WINEPREFIX", prefix.getAbsolutePath());
         environment.put("WINEARCH", "win32");
-        environment.put("WINEDEBUG", "-all");
+        environment.put("WINEDEBUG", "-all,+err");
+        environment.put("WINEESYNC", "0");
+        environment.put("WINEFSYNC", "0");
         environment.put("HOME", home.getAbsolutePath());
         environment.put("TMPDIR", temp.getAbsolutePath());
         environment.put("PATH", new File(rootfs, "usr/bin").getAbsolutePath() + ":/system/bin");

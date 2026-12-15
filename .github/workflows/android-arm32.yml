@@ -68,7 +68,7 @@ jobs:
           unzip -l runtime/retrowin-wine32-rootfs.zip | grep -q 'usr/lib/i386-linux-gnu/wine/i386-windows/winex11.drv'
           unzip -l runtime/retrowin-wine32-rootfs.zip | grep -q 'usr/lib/wine/wine-preloader'
           unzip -l runtime/retrowin-wine32-rootfs.zip | grep -q 'usr/lib/wine/wineserver32'
-          unzip -l runtime/retrowin-wine32-rootfs.zip | grep -q 'usr/lib/i386-linux-gnu/wine/i386-windows/zlib1.dll'
+          unzip -l runtime/retrowin-wine32-rootfs.zip | grep -q 'usr/lib/i386-linux-gnu/wine/zlib1.dll'
 
       - name: Run Windows GDI 2D test under Wine and Xvfb
         shell: bash
@@ -87,15 +87,18 @@ jobs:
           chmod 1777 "$ROOTFS/tmp"
           cp app/src/main/assets/samples/retrowin-2d-smoke.exe "$ROOTFS/tmp/retrowin-2d-smoke.exe"
 
-          WINDOWS_DLLS="$ROOTFS/usr/lib/i386-linux-gnu/wine/i386-windows"
-          UNIX_DLLS="$ROOTFS/usr/lib/i386-linux-gnu/wine/i386-unix"
+          WINE_DLL_ROOT="$ROOTFS/usr/lib/i386-linux-gnu/wine"
+          WINDOWS_DLLS="$WINE_DLL_ROOT/i386-windows"
+          UNIX_DLLS="$WINE_DLL_ROOT/i386-unix"
           echo "Inspecting required Wine32 builtin modules"
           file "$ROOTFS/usr/lib/wine/wine" "$ROOTFS/usr/lib/wine/wineserver32" \
             "$WINDOWS_DLLS/ntdll.dll" "$WINDOWS_DLLS/kernel32.dll" \
-            "$WINDOWS_DLLS/user32.dll" "$WINDOWS_DLLS/zlib1.dll" "$UNIX_DLLS/ntdll.so"
-          for module in ntdll.dll kernel32.dll user32.dll gdi32.dll zlib1.dll; do
+            "$WINDOWS_DLLS/user32.dll" "$WINE_DLL_ROOT/zlib1.dll" "$UNIX_DLLS/ntdll.so"
+          for module in ntdll.dll kernel32.dll user32.dll gdi32.dll; do
             test -s "$WINDOWS_DLLS/$module"
           done
+          test -s "$WINE_DLL_ROOT/zlib1.dll"
+          objdump -f "$WINE_DLL_ROOT/zlib1.dll" | grep -Eq 'architecture: i386'
           objdump -p "$WINDOWS_DLLS/user32.dll" | grep -qi 'DLL Name: zlib1.dll' || {
             echo "user32.dll imports zlib1.dll, but its PE dependency is missing." >&2
             exit 1
