@@ -54,6 +54,16 @@ WINE_SERVER="$ROOTFS/usr/lib/wine/wineserver32"
 LOADER="$ROOTFS/lib/ld-linux.so.2"
 UNIX_DLLS="$ROOTFS/usr/lib/i386-linux-gnu/wine/i386-unix"
 WINDOWS_DLLS="$ROOTFS/usr/lib/i386-linux-gnu/wine/i386-windows"
+MINGW_ZLIB="$ROOTFS/usr/i686-w64-mingw32/lib/zlib1.dll"
+
+# Wine's i386 user32.dll imports the 32-bit Windows zlib runtime. Debian places
+# that PE DLL under the i686 MinGW triplet, not in Wine's builtin DLL folder.
+if [[ ! -s "$MINGW_ZLIB" ]]; then
+  echo "The i686 Windows zlib1.dll dependency is missing from libz-mingw-w64." >&2
+  exit 1
+fi
+install -m 0644 "$MINGW_ZLIB" "$WINDOWS_DLLS/zlib1.dll"
+objdump -f "$WINDOWS_DLLS/zlib1.dll" | grep -Eq 'architecture: i386'
 
 test -s "$WINE"
 test -s "$PRELOADER"
@@ -64,6 +74,8 @@ test -s "$UNIX_DLLS/winex11.so"
 test -s "$WINDOWS_DLLS/ntdll.dll"
 test -s "$WINDOWS_DLLS/winex11.drv"
 test -s "$WINDOWS_DLLS/kernel32.dll"
+test -s "$WINDOWS_DLLS/user32.dll"
+test -s "$WINDOWS_DLLS/zlib1.dll"
 
 readelf -h "$WINE" | grep -Eq 'Class:[[:space:]]+ELF32'
 readelf -h "$WINE" | grep -Eq 'Machine:[[:space:]]+Intel 80386'
@@ -83,6 +95,7 @@ LIBWINE_VERSION="$(dpkg-deb -f "$LIBWINE_DEB" Version)"
 WINE_SHA256="$(sha256sum "$WINE" | awk '{print $1}')"
 PRELOADER_SHA256="$(sha256sum "$PRELOADER" | awk '{print $1}')"
 WINE_SERVER_SHA256="$(sha256sum "$WINE_SERVER" | awk '{print $1}')"
+WINE_ZLIB_SHA256="$(sha256sum "$WINDOWS_DLLS/zlib1.dll" | awk '{print $1}')"
 
 cat > "$ROOTFS/RETROWIN_WINE32_ROOTFS.txt" <<EOF
 format=retrowin-wine32-rootfs-v1
@@ -96,6 +109,8 @@ wine_preloader=usr/lib/wine/wine-preloader
 wine_preloader_sha256=$PRELOADER_SHA256
 wine_server=usr/lib/wine/wineserver32
 wine_server_sha256=$WINE_SERVER_SHA256
+wine_zlib=usr/lib/i386-linux-gnu/wine/i386-windows/zlib1.dll
+wine_zlib_sha256=$WINE_ZLIB_SHA256
 EOF
 
 echo "[Wine32] Running native x86-64 host smoke test through the bundled i386 loader"
