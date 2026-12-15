@@ -146,6 +146,10 @@ final class WineRuntimeInstaller {
                 || !new File(dllDirectory, "ntdll.dll").isFile()) {
             return "Wine's built-in kernel32.dll or ntdll.dll is missing.";
         }
+        File wineZlib = new File(dllDirectory, "zlib1.dll");
+        if (!wineZlib.isFile()) {
+            return "Wine's required 32-bit Windows zlib1.dll dependency is missing.";
+        }
         File unixDirectory = new File(root, "usr/lib/i386-linux-gnu/wine/i386-unix");
         if (!new File(unixDirectory, "ntdll.so").isFile()) {
             return "Wine's i386 ntdll Unix module is missing.";
@@ -179,6 +183,12 @@ final class WineRuntimeInstaller {
                     || expectedWineServer == null
                     || !expectedWineServer.equalsIgnoreCase(sha256(wineServer))) {
                 return "Wine32 server path or checksum does not match the rootfs manifest.";
+            }
+            String expectedWineZlib = manifest.get("wine_zlib_sha256");
+            if (!"usr/lib/i386-linux-gnu/wine/i386-windows/zlib1.dll".equals(manifest.get("wine_zlib"))
+                    || expectedWineZlib == null
+                    || !expectedWineZlib.equalsIgnoreCase(sha256(wineZlib))) {
+                return "Wine's i386 Windows zlib1.dll path or checksum does not match the rootfs manifest.";
             }
             if (manifest.get("wine_package_version") == null
                     || manifest.get("wine_package_version").trim().isEmpty()) {
