@@ -33,13 +33,9 @@ for package in "${DEBS[@]}"; do
   dpkg-deb -x "$package" "$EXTRACTED"
 done
 
-# Resolve every package symlink into a regular file. The Android ZIP importer
-# never creates symlinks, keeping extraction safe and portable.
-cp -RL "$EXTRACTED/." "$ROOTFS/"
-if find "$ROOTFS" -type l -print -quit | grep -q .; then
-  echo "Wine rootfs still contains symbolic links; refusing to package it." >&2
-  exit 1
-fi
+# Keep package symlinks while assembling the rootfs. The ZIP packager resolves
+# valid links inside this rootfs and skips dangling optional configuration links.
+cp -a "$EXTRACTED/." "$ROOTFS/"
 
 WINE="$ROOTFS/usr/lib/wine/wine"
 LOADER="$ROOTFS/lib/ld-linux.so.2"
