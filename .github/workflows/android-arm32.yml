@@ -77,44 +77,50 @@ jobs:
           mkdir -p "$ROOTFS"
           unzip -q runtime/retrowin-wine32-rootfs.zip -d "$ROOTFS"
 
-          PREFIX="$PWD/runtime/wine-gui-test-prefix"
-          WINE_HOME="$PWD/runtime/wine-gui-test-home"
-          WINE_TMP="$PWD/runtime/wine-gui-test-tmp"
-          mkdir -p "$PREFIX" "$WINE_HOME" "$WINE_TMP"
+          # Wine's preloader must resolve absolute ELF interpreter paths inside
+          # the Debian i386 rootfs. Running ld-linux directly from the host makes
+          # /lib/ld-linux.so.2 resolve against the host and crashes the preloader.
+          # Execute inside a chroot, with only /proc, /dev and the X11 socket bound in.
+          mkdir -p "$ROOTFS/tmp/.X11-unix" "$ROOTFS/proc" "$ROOTFS/dev"
+          chmod 1777 "$ROOTFS/tmp"
+          cp app/src/main/assets/samples/retrowin-2d-smoke.exe "$ROOTFS/tmp/retrowin-2d-smoke.exe"
 
-          UNIX_DLLS="$ROOTFS/usr/lib/i386-linux-gnu/wine/i386-unix"
-          WINDOWS_DLLS="$ROOTFS/usr/lib/i386-linux-gnu/wine/i386-windows"
-          LIB_PATH="$ROOTFS/lib:$ROOTFS/lib/i386-linux-gnu:$ROOTFS/usr/lib:$ROOTFS/usr/lib/i386-linux-gnu:$UNIX_DLLS:$ROOTFS/usr/lib/wine"
+          timeout 90s xvfb-run -a -s "-screen 0 1024x768x24" bash -euo pipefail -c '
+            ROOTFS="$1"
+            HOST_UID="$2"
+            HOST_GID="$3"
+            cp "$XAUTHORITY" "$ROOTFS/tmp/Xauthority"
+            chmod 644 "$ROOTFS/tmp/Xauthority"
 
-          export WINEPREFIX="$PREFIX"
-          export WINEARCH=win32
-          export PATH="$ROOTFS/usr/lib/wine:$ROOTFS/usr/bin:$PATH"
-          export HOME="$WINE_HOME"
-          export TMPDIR="$WINE_TMP"
-          export WINEDLLPATH="$WINDOWS_DLLS:$UNIX_DLLS"
-          export LD_LIBRARY_PATH="$LIB_PATH"
-          export WINEDEBUG=-all,+err
-          export WINEDLLOVERRIDES='winealsa.drv=d;winepulse.drv=d;wineoss.drv=d;dsound=d'
-          export WINEESYNC=0
-          export WINEFSYNC=0
+            sudo mount --bind /proc "$ROOTFS/proc"
+            sudo mount --bind /dev "$ROOTFS/dev"
+            sudo mount --bind /tmp/.X11-unix "$ROOTFS/tmp/.X11-unix"
+            cleanup() {
+              sudo umount "$ROOTFS/tmp/.X11-unix" || true
+              sudo umount "$ROOTFS/dev" || true
+              sudo umount "$ROOTFS/proc" || true
+            }
+            trap cleanup EXIT
 
-          # Wine derives its loader path from /proc/self/exe. Because we enter
-          # through the rootfs ld-linux binary, that path points at ROOTFS/lib,
-          # not ROOTFS/usr/lib/wine. Provide the inferred loader/preloader aliases
-          # so Wine's PE startup re-exec can find the real Debian binaries.
-          ln -sf ../usr/lib/wine/wine "$ROOTFS/lib/wine"
-          ln -sf ../usr/lib/wine/wine-preloader "$ROOTFS/lib/wine-preloader"
-          test -x "$ROOTFS/lib/wine"
-          test -x "$ROOTFS/lib/wine-preloader"
+            sudo chroot --userspec="$HOST_UID:$HOST_GID" "$ROOTFS" \
+              /usr/bin/env \
+                DISPLAY="$DISPLAY" \
+                XAUTHORITY=/tmp/Xauthority \
+                WINEPREFIX=/tmp/retrowin-wine-prefix \
+                WINEARCH=win32 \
+                HOME=/tmp/retrowin-wine-home \
+                TMPDIR=/tmp \
+                WINEDLLPATH=/usr/lib/i386-linux-gnu/wine/i386-windows:/usr/lib/i386-linux-gnu/wine/i386-unix \
+                LD_LIBRARY_PATH=/lib:/lib/i386-linux-gnu:/usr/lib:/usr/lib/i386-linux-gnu:/usr/lib/i386-linux-gnu/wine/i386-unix:/usr/lib/wine \
+                WINEDEBUG=-all,+err \
+                WINEDLLOVERRIDES=winealsa.drv=d\;winepulse.drv=d\;wineoss.drv=d\;dsound=d \
+                WINEESYNC=0 WINEFSYNC=0 \
+                /usr/lib/wine/wine /tmp/retrowin-2d-smoke.exe
+          ' _ "$ROOTFS" "$(id -u)" "$(id -g)"
 
-          timeout 90s xvfb-run -a -s "-screen 0 1024x768x24" \
-            "$ROOTFS/lib/ld-linux.so.2" --library-path "$LIB_PATH" \
-            "$ROOTFS/usr/lib/wine/wine" \
-            "$PWD/app/src/main/assets/samples/retrowin-2d-smoke.exe"
-
-          test -s "$PREFIX/drive_c/retrowin-2d-smoke.ok"
-          grep -q 'RETROWIN_2D_WINDOW_OK' "$PREFIX/drive_c/retrowin-2d-smoke.ok"
-          echo "Windows 32-bit GDI window test passed under Wine/Xvfb."
+          test -s "$ROOTFS/tmp/retrowin-wine-prefix/drive_c/retrowin-2d-smoke.ok"
+          grep -q 'RETROWIN_2D_WINDOW_OK' "$ROOTFS/tmp/retrowin-wine-prefix/drive_c/retrowin-2d-smoke.ok"
+          echo "Windows 32-bit GDI window test passed under Wine/Xvfb in Debian i386 chroot."
 
       - name: Fetch pinned Box86 source
         run: |
