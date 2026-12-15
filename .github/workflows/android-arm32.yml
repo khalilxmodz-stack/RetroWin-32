@@ -86,6 +86,7 @@ jobs:
           mkdir -p "$ROOTFS/tmp/.X11-unix" "$ROOTFS/proc" "$ROOTFS/dev"
           chmod 1777 "$ROOTFS/tmp"
           cp app/src/main/assets/samples/retrowin-2d-smoke.exe "$ROOTFS/tmp/retrowin-2d-smoke.exe"
+          cp "$ROOTFS/usr/lib/i386-linux-gnu/wine/zlib1.dll" "$ROOTFS/tmp/zlib1.dll"
 
           WINE_DLL_ROOT="$ROOTFS/usr/lib/i386-linux-gnu/wine"
           WINDOWS_DLLS="$WINE_DLL_ROOT/i386-windows"
@@ -119,7 +120,10 @@ jobs:
             sudo mount --bind /proc "$ROOTFS/proc"
             sudo mount --bind /dev "$ROOTFS/dev"
             sudo mount --bind /tmp/.X11-unix "$ROOTFS/tmp/.X11-unix"
-            mkdir -p "$ROOTFS/tmp/retrowin-wine-home" "$ROOTFS/tmp/retrowin-wine-prefix"
+            mkdir -p "$ROOTFS/tmp/retrowin-wine-home" \
+              "$ROOTFS/tmp/retrowin-wine-prefix/drive_c/windows/system32"
+            cp "$ROOTFS/usr/lib/i386-linux-gnu/wine/zlib1.dll" \
+              "$ROOTFS/tmp/retrowin-wine-prefix/drive_c/windows/system32/zlib1.dll"
             chmod 755 "$ROOTFS/tmp/retrowin-wine-home" "$ROOTFS/tmp/retrowin-wine-prefix"
             cleanup() {
               sudo env WINEPREFIX=/tmp/retrowin-wine-prefix \
