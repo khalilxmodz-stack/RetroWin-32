@@ -25,7 +25,7 @@ public class WineRuntimeInstallerTest {
         assertEquals(null, WineRuntimeInstaller.validate(root));
         assertTrue(WineRuntimeInstaller.isInstalled(appFiles));
         assertTrue(new File(root, "usr/lib/i386-linux-gnu/wine/i386-windows/kernel32.dll").isFile());
-        assertTrue(new File(root, "usr/lib/i386-linux-gnu/wine/i386-windows/zlib1.dll").isFile());
+        assertTrue(new File(root, "usr/lib/i386-linux-gnu/wine/zlib1.dll").isFile());
         assertTrue(new File(root, "usr/lib/wine/wine-preloader").canExecute());
         assertTrue(new File(root, "usr/lib/wine/wineserver32").canExecute());
     }
@@ -140,7 +140,7 @@ public class WineRuntimeInstallerTest {
                 + "wine_preloader_sha256=" + preloaderHash + "\n"
                 + "wine_server=usr/lib/wine/wineserver32\n"
                 + "wine_server_sha256=" + hash + "\n"
-                + "wine_zlib=usr/lib/i386-linux-gnu/wine/i386-windows/zlib1.dll\n"
+                + "wine_zlib=usr/lib/i386-linux-gnu/wine/zlib1.dll\n"
                 + "wine_zlib_sha256=" + hash + "\n";
 
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -151,7 +151,7 @@ public class WineRuntimeInstallerTest {
             entry(zip, "lib/ld-linux.so.2", new byte[]{1, 2, 3, 4});
             entry(zip, "usr/lib/i386-linux-gnu/wine/i386-windows/kernel32.dll", new byte[]{1});
             entry(zip, "usr/lib/i386-linux-gnu/wine/i386-windows/ntdll.dll", new byte[]{1});
-            if (!omitZlib) entry(zip, "usr/lib/i386-linux-gnu/wine/i386-windows/zlib1.dll", wineBinary);
+            if (!omitZlib) entry(zip, "usr/lib/i386-linux-gnu/wine/zlib1.dll", wineBinary);
             entry(zip, "usr/lib/i386-linux-gnu/wine/i386-unix/ntdll.so", new byte[]{1});
             entry(zip, "usr/lib/i386-linux-gnu/wine/i386-unix/winex11.so", new byte[]{1});
             entry(zip, "usr/lib/i386-linux-gnu/wine/i386-windows/winex11.drv", new byte[]{1});

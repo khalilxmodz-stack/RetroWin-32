@@ -98,7 +98,7 @@ LIBWINE_VERSION="$(dpkg-deb -f "$LIBWINE_DEB" Version)"
 WINE_SHA256="$(sha256sum "$WINE" | awk '{print $1}')"
 PRELOADER_SHA256="$(sha256sum "$PRELOADER" | awk '{print $1}')"
 WINE_SERVER_SHA256="$(sha256sum "$WINE_SERVER" | awk '{print $1}')"
-WINE_ZLIB_SHA256="$(sha256sum "$WINDOWS_DLLS/zlib1.dll" | awk '{print $1}')"
+WINE_ZLIB_SHA256="$(sha256sum "$WINE_DLL_ROOT/zlib1.dll" | awk '{print $1}')"
 
 cat > "$ROOTFS/RETROWIN_WINE32_ROOTFS.txt" <<EOF
 format=retrowin-wine32-rootfs-v1
