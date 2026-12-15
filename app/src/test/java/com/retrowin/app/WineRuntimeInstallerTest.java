@@ -26,6 +26,7 @@ public class WineRuntimeInstallerTest {
         assertTrue(WineRuntimeInstaller.isInstalled(appFiles));
         assertTrue(new File(root, "usr/lib/i386-linux-gnu/wine/i386-windows/kernel32.dll").isFile());
         assertTrue(new File(root, "usr/lib/wine/wine-preloader").canExecute());
+        assertTrue(new File(root, "usr/lib/wine/wineserver32").canExecute());
     }
 
     @Test
@@ -69,6 +70,19 @@ public class WineRuntimeInstallerTest {
     }
 
     @Test
+    public void rejectsMissingWineServer() throws Exception {
+        File appFiles = temporaryDirectory();
+        try {
+            WineRuntimeInstaller.install(
+                    new ByteArrayInputStream(createArchive(elf32I386(3), false, false, false, true)), appFiles);
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("wineserver"));
+            return;
+        }
+        throw new AssertionError("A rootfs without the i386 Wine server should be rejected.");
+    }
+
+    @Test
     public void rejectsManifestChecksumMismatch() throws Exception {
         File appFiles = temporaryDirectory();
         try {
@@ -89,6 +103,11 @@ public class WineRuntimeInstallerTest {
 
     private byte[] createArchive(byte[] wineBinary, boolean addTraversal, boolean corruptHash,
                                  boolean omitPreloader) throws Exception {
+        return createArchive(wineBinary, addTraversal, corruptHash, omitPreloader, false);
+    }
+
+    private byte[] createArchive(byte[] wineBinary, boolean addTraversal, boolean corruptHash,
+                                 boolean omitPreloader, boolean omitWineServer) throws Exception {
         String hash = sha256(wineBinary);
         String preloaderHash = hash;
         if (corruptHash) hash = "00" + hash.substring(2);
@@ -98,12 +117,15 @@ public class WineRuntimeInstallerTest {
                 + "wine_package_version=8.0-test\n"
                 + "wine_binary_sha256=" + hash + "\n"
                 + "wine_preloader=usr/lib/wine/wine-preloader\n"
-                + "wine_preloader_sha256=" + preloaderHash + "\n";
+                + "wine_preloader_sha256=" + preloaderHash + "\n"
+                + "wine_server=usr/lib/wine/wineserver32\n"
+                + "wine_server_sha256=" + hash + "\n";
 
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
             entry(zip, "usr/lib/wine/wine", wineBinary);
             if (!omitPreloader) entry(zip, "usr/lib/wine/wine-preloader", wineBinary);
+            if (!omitWineServer) entry(zip, "usr/lib/wine/wineserver32", wineBinary);
             entry(zip, "lib/ld-linux.so.2", new byte[]{1, 2, 3, 4});
             entry(zip, "usr/lib/i386-linux-gnu/wine/i386-windows/kernel32.dll", new byte[]{1});
             entry(zip, "usr/lib/i386-linux-gnu/wine/i386-windows/ntdll.dll", new byte[]{1});
