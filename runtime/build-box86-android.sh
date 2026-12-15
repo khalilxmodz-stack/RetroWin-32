@@ -41,14 +41,16 @@ fi
 build_variant() {
   local variant="$1"
   local dynarec="$2"
-  local compiler_flags="-marm -march=armv7-a -mfloat-abi=softfp"
+  local common_flags="-marm -march=armv7-a -mfloat-abi=softfp"
+  local c_flags="$common_flags -include $SCRIPT_DIR/android_bionic_compat.h"
+  local asm_flags="$common_flags"
 
   if [[ "$dynarec" == "ON" ]]; then
-    compiler_flags="$compiler_flags -mfpu=neon"
+    c_flags="$c_flags -mfpu=neon"
+    asm_flags="$asm_flags -mfpu=neon"
   fi
   # Android Bionic exposes the C99 isinf/isnan functions, not the glibc
   # isinff/isnanf spellings used by some upstream Box86 source files.
-  compiler_flags="$compiler_flags -include $SCRIPT_DIR/android_bionic_compat.h"
 
   local build_dir="$BUILD_ROOT/$variant"
 
@@ -63,8 +65,8 @@ build_variant() {
     -DNO_CONF_INSTALL=ON \
     -DNOLOADADDR=ON \
     -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_C_FLAGS="$compiler_flags" \
-    -DCMAKE_ASM_FLAGS="$compiler_flags"
+    -DCMAKE_C_FLAGS="$c_flags" \
+    -DCMAKE_ASM_FLAGS="$asm_flags"
 
   cmake --build "$build_dir" --parallel "$BUILD_JOBS"
 
