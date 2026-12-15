@@ -10,6 +10,7 @@ BOX86_SOURCE="$(cd "$1" && pwd)"
 OUTPUT_DIR="$2"
 ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-}"
 BUILD_JOBS="${BUILD_JOBS:-2}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 EXPECTED_COMMIT="$(tr -d '[:space:]' < "$(dirname "$0")/box86.commit")"
 ACTUAL_COMMIT="$(git -C "$BOX86_SOURCE" rev-parse HEAD)"
 
@@ -45,6 +46,9 @@ build_variant() {
   if [[ "$dynarec" == "ON" ]]; then
     compiler_flags="$compiler_flags -mfpu=neon"
   fi
+  # Android Bionic exposes the C99 isinf/isnan functions, not the glibc
+  # isinff/isnanf spellings used by some upstream Box86 source files.
+  compiler_flags="$compiler_flags -include $SCRIPT_DIR/android_bionic_compat.h"
 
   local build_dir="$BUILD_ROOT/$variant"
 
