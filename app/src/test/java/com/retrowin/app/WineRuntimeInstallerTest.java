@@ -25,6 +25,7 @@ public class WineRuntimeInstallerTest {
         assertEquals(null, WineRuntimeInstaller.validate(root));
         assertTrue(WineRuntimeInstaller.isInstalled(appFiles));
         assertTrue(new File(root, "usr/lib/i386-linux-gnu/wine/i386-windows/kernel32.dll").isFile());
+        assertTrue(new File(root, "usr/lib/i386-linux-gnu/wine/i386-windows/zlib1.dll").isFile());
         assertTrue(new File(root, "usr/lib/wine/wine-preloader").canExecute());
         assertTrue(new File(root, "usr/lib/wine/wineserver32").canExecute());
     }
@@ -83,6 +84,20 @@ public class WineRuntimeInstallerTest {
     }
 
     @Test
+    public void rejectsMissingWindowsZlibDependency() throws Exception {
+        File appFiles = temporaryDirectory();
+        try {
+            WineRuntimeInstaller.install(
+                    new ByteArrayInputStream(createArchive(
+                            elf32I386(3), false, false, false, false, true)), appFiles);
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("zlib1.dll"));
+            return;
+        }
+        throw new AssertionError("A rootfs without Windows zlib1.dll should be rejected.");
+    }
+
+    @Test
     public void rejectsManifestChecksumMismatch() throws Exception {
         File appFiles = temporaryDirectory();
         try {
@@ -108,6 +123,11 @@ public class WineRuntimeInstallerTest {
 
     private byte[] createArchive(byte[] wineBinary, boolean addTraversal, boolean corruptHash,
                                  boolean omitPreloader, boolean omitWineServer) throws Exception {
+        return createArchive(wineBinary, addTraversal, corruptHash, omitPreloader, omitWineServer, false);
+    }
+
+    private byte[] createArchive(byte[] wineBinary, boolean addTraversal, boolean corruptHash,
+                                 boolean omitPreloader, boolean omitWineServer, boolean omitZlib) throws Exception {
         String hash = sha256(wineBinary);
         String preloaderHash = hash;
         if (corruptHash) hash = "00" + hash.substring(2);
@@ -119,7 +139,9 @@ public class WineRuntimeInstallerTest {
                 + "wine_preloader=usr/lib/wine/wine-preloader\n"
                 + "wine_preloader_sha256=" + preloaderHash + "\n"
                 + "wine_server=usr/lib/wine/wineserver32\n"
-                + "wine_server_sha256=" + hash + "\n";
+                + "wine_server_sha256=" + hash + "\n"
+                + "wine_zlib=usr/lib/i386-linux-gnu/wine/i386-windows/zlib1.dll\n"
+                + "wine_zlib_sha256=" + hash + "\n";
 
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
@@ -129,6 +151,7 @@ public class WineRuntimeInstallerTest {
             entry(zip, "lib/ld-linux.so.2", new byte[]{1, 2, 3, 4});
             entry(zip, "usr/lib/i386-linux-gnu/wine/i386-windows/kernel32.dll", new byte[]{1});
             entry(zip, "usr/lib/i386-linux-gnu/wine/i386-windows/ntdll.dll", new byte[]{1});
+            if (!omitZlib) entry(zip, "usr/lib/i386-linux-gnu/wine/i386-windows/zlib1.dll", wineBinary);
             entry(zip, "usr/lib/i386-linux-gnu/wine/i386-unix/ntdll.so", new byte[]{1});
             entry(zip, "usr/lib/i386-linux-gnu/wine/i386-unix/winex11.so", new byte[]{1});
             entry(zip, "usr/lib/i386-linux-gnu/wine/i386-windows/winex11.drv", new byte[]{1});
