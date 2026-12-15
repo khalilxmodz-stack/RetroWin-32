@@ -37,6 +37,15 @@ done
 # valid links inside this rootfs and skips dangling optional configuration links.
 cp -a "$EXTRACTED/." "$ROOTFS/"
 
+# Debian's Wine loader resolves its i386 Unix modules relative to /lib.
+# Keep the package's real files in /usr/lib and provide the matching /lib alias.
+mkdir -p "$ROOTFS/lib/i386-linux-gnu"
+if [[ ! -e "$ROOTFS/lib/i386-linux-gnu/wine/i386-unix/ntdll.so" ]]; then
+  rm -rf "$ROOTFS/lib/i386-linux-gnu/wine"
+  ln -s ../../usr/lib/i386-linux-gnu/wine "$ROOTFS/lib/i386-linux-gnu/wine"
+fi
+test -s "$ROOTFS/lib/i386-linux-gnu/wine/i386-unix/ntdll.so"
+
 WINE="$ROOTFS/usr/lib/wine/wine"
 LOADER="$ROOTFS/lib/ld-linux.so.2"
 UNIX_DLLS="$ROOTFS/usr/lib/i386-linux-gnu/wine/i386-unix"
