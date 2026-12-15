@@ -50,12 +50,14 @@ test -s "$ROOTFS/lib/i386-linux-gnu/wine/i386-unix/ntdll.so"
 
 WINE="$ROOTFS/usr/lib/wine/wine"
 PRELOADER="$ROOTFS/usr/lib/wine/wine-preloader"
+WINE_SERVER="$ROOTFS/usr/lib/wine/wineserver32"
 LOADER="$ROOTFS/lib/ld-linux.so.2"
 UNIX_DLLS="$ROOTFS/usr/lib/i386-linux-gnu/wine/i386-unix"
 WINDOWS_DLLS="$ROOTFS/usr/lib/i386-linux-gnu/wine/i386-windows"
 
 test -s "$WINE"
 test -s "$PRELOADER"
+test -s "$WINE_SERVER"
 test -s "$LOADER"
 test -s "$UNIX_DLLS/ntdll.so"
 test -s "$UNIX_DLLS/winex11.so"
@@ -67,6 +69,8 @@ readelf -h "$WINE" | grep -Eq 'Class:[[:space:]]+ELF32'
 readelf -h "$WINE" | grep -Eq 'Machine:[[:space:]]+Intel 80386'
 readelf -h "$PRELOADER" | grep -Eq 'Class:[[:space:]]+ELF32'
 readelf -h "$PRELOADER" | grep -Eq 'Machine:[[:space:]]+Intel 80386'
+readelf -h "$WINE_SERVER" | grep -Eq 'Class:[[:space:]]+ELF32'
+readelf -h "$WINE_SERVER" | grep -Eq 'Machine:[[:space:]]+Intel 80386'
 
 WINE_DEB="$(find /var/cache/apt/archives -maxdepth 1 -name 'wine32_*_i386.deb' -print -quit)"
 LIBWINE_DEB="$(find /var/cache/apt/archives -maxdepth 1 -name 'libwine_*_i386.deb' -print -quit)"
@@ -78,6 +82,7 @@ WINE_VERSION="$(dpkg-deb -f "$WINE_DEB" Version)"
 LIBWINE_VERSION="$(dpkg-deb -f "$LIBWINE_DEB" Version)"
 WINE_SHA256="$(sha256sum "$WINE" | awk '{print $1}')"
 PRELOADER_SHA256="$(sha256sum "$PRELOADER" | awk '{print $1}')"
+WINE_SERVER_SHA256="$(sha256sum "$WINE_SERVER" | awk '{print $1}')"
 
 cat > "$ROOTFS/RETROWIN_WINE32_ROOTFS.txt" <<EOF
 format=retrowin-wine32-rootfs-v1
@@ -89,6 +94,8 @@ wine_binary=usr/lib/wine/wine
 wine_binary_sha256=$WINE_SHA256
 wine_preloader=usr/lib/wine/wine-preloader
 wine_preloader_sha256=$PRELOADER_SHA256
+wine_server=usr/lib/wine/wineserver32
+wine_server_sha256=$WINE_SERVER_SHA256
 EOF
 
 echo "[Wine32] Running native x86-64 host smoke test through the bundled i386 loader"
