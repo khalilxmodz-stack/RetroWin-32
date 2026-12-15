@@ -56,7 +56,9 @@ WINDOWS_DLLS="$ROOTFS/usr/lib/i386-linux-gnu/wine/i386-windows"
 test -s "$WINE"
 test -s "$LOADER"
 test -s "$UNIX_DLLS/ntdll.so"
+test -s "$UNIX_DLLS/winex11.so"
 test -s "$WINDOWS_DLLS/ntdll.dll"
+test -s "$WINDOWS_DLLS/winex11.drv"
 test -s "$WINDOWS_DLLS/kernel32.dll"
 
 readelf -h "$WINE" | grep -Eq 'Class:[[:space:]]+ELF32'

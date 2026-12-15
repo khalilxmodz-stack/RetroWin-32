@@ -16,6 +16,20 @@ jobs:
       - name: Checkout RetroWin
         uses: actions/checkout@v4
 
+      - name: Install Windows and X11 smoke-test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686 xvfb xauth
+
+      - name: Build a 32-bit Windows GDI test application
+        shell: bash
+        run: |
+          mkdir -p app/src/main/assets/samples
+          i686-w64-mingw32-gcc -std=c11 -Os -Wall -Wextra -Werror -mwindows \
+            tests/windows/retrowin_2d_smoke.c \
+            -o app/src/main/assets/samples/retrowin-2d-smoke.exe
+          file app/src/main/assets/samples/retrowin-2d-smoke.exe
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -50,6 +64,47 @@ jobs:
           test -s runtime/retrowin-wine32-rootfs.zip
           unzip -t runtime/retrowin-wine32-rootfs.zip
           test -s runtime/retrowin-wine32-rootfs.zip.sha256
+          unzip -l runtime/retrowin-wine32-rootfs.zip | grep -q 'usr/lib/i386-linux-gnu/wine/i386-unix/winex11.so'
+          unzip -l runtime/retrowin-wine32-rootfs.zip | grep -q 'usr/lib/i386-linux-gnu/wine/i386-windows/winex11.drv'
+
+      - name: Run Windows GDI 2D test under Wine and Xvfb
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOTFS="$PWD/runtime/wine32-smoke-root"
+          rm -rf "$ROOTFS"
+          mkdir -p "$ROOTFS"
+          unzip -q runtime/retrowin-wine32-rootfs.zip -d "$ROOTFS"
+
+          PREFIX="$PWD/runtime/wine-gui-test-prefix"
+          WINE_HOME="$PWD/runtime/wine-gui-test-home"
+          WINE_TMP="$PWD/runtime/wine-gui-test-tmp"
+          mkdir -p "$PREFIX" "$WINE_HOME" "$WINE_TMP"
+
+          UNIX_DLLS="$ROOTFS/usr/lib/i386-linux-gnu/wine/i386-unix"
+          WINDOWS_DLLS="$ROOTFS/usr/lib/i386-linux-gnu/wine/i386-windows"
+          LIB_PATH="$ROOTFS/lib:$ROOTFS/lib/i386-linux-gnu:$ROOTFS/usr/lib:$ROOTFS/usr/lib/i386-linux-gnu:$UNIX_DLLS:$ROOTFS/usr/lib/wine"
+
+          export WINEPREFIX="$PREFIX"
+          export WINEARCH=win32
+          export PATH="$ROOTFS/usr/lib/wine:$ROOTFS/usr/bin:$PATH"
+          export HOME="$WINE_HOME"
+          export TMPDIR="$WINE_TMP"
+          export WINEDLLPATH="$WINDOWS_DLLS:$UNIX_DLLS"
+          export LD_LIBRARY_PATH="$LIB_PATH"
+          export WINEDEBUG=-all,+err
+          export WINEDLLOVERRIDES='winealsa.drv=d;winepulse.drv=d;wineoss.drv=d;dsound=d'
+          export WINEESYNC=0
+          export WINEFSYNC=0
+
+          timeout 90s xvfb-run -a -s "-screen 0 1024x768x24" \
+            "$ROOTFS/lib/ld-linux.so.2" --library-path "$LIB_PATH" \
+            "$ROOTFS/usr/lib/wine/wine" \
+            "$PWD/app/src/main/assets/samples/retrowin-2d-smoke.exe"
+
+          test -s "$PREFIX/drive_c/retrowin-2d-smoke.ok"
+          grep -q 'RETROWIN_2D_WINDOW_OK' "$PREFIX/drive_c/retrowin-2d-smoke.ok"
+          echo "Windows 32-bit GDI window test passed under Wine/Xvfb."
 
       - name: Fetch pinned Box86 source
         run: |
@@ -77,6 +132,7 @@ jobs:
           unzip -l "$APK" | grep -q "assets/runtime/box86-neon"
           unzip -l "$APK" | grep -q "assets/runtime/box86-interpreter"
           unzip -l "$APK" | grep -q "assets/runtime/BOX86-LICENSE.txt"
+          unzip -l "$APK" | grep -q "assets/samples/retrowin-2d-smoke.exe"
           if unzip -l "$APK" | grep -q "lib/arm64-v8a/"; then
             echo "Unexpected ARM64 library found in ARM32-only APK."
             exit 1

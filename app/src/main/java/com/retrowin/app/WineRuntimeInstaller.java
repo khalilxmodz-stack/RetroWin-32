@@ -136,8 +136,13 @@ final class WineRuntimeInstaller {
                 || !new File(dllDirectory, "ntdll.dll").isFile()) {
             return "Wine's built-in kernel32.dll or ntdll.dll is missing.";
         }
-        if (!new File(root, "usr/lib/i386-linux-gnu/wine/i386-unix/ntdll.so").isFile()) {
+        File unixDirectory = new File(root, "usr/lib/i386-linux-gnu/wine/i386-unix");
+        if (!new File(unixDirectory, "ntdll.so").isFile()) {
             return "Wine's i386 ntdll Unix module is missing.";
+        }
+        if (!new File(unixDirectory, "winex11.so").isFile()
+                || !new File(dllDirectory, "winex11.drv").isFile()) {
+            return "Wine's X11 graphics driver is missing from the rootfs.";
         }
         if (!new File(root, MANIFEST).isFile()) return "Wine rootfs manifest is missing.";
 

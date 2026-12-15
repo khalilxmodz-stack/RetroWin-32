@@ -90,6 +90,8 @@ public class WineRuntimeInstallerTest {
             entry(zip, "usr/lib/i386-linux-gnu/wine/i386-windows/kernel32.dll", new byte[]{1});
             entry(zip, "usr/lib/i386-linux-gnu/wine/i386-windows/ntdll.dll", new byte[]{1});
             entry(zip, "usr/lib/i386-linux-gnu/wine/i386-unix/ntdll.so", new byte[]{1});
+            entry(zip, "usr/lib/i386-linux-gnu/wine/i386-unix/winex11.so", new byte[]{1});
+            entry(zip, "usr/lib/i386-linux-gnu/wine/i386-windows/winex11.drv", new byte[]{1});
             entry(zip, "RETROWIN_WINE32_ROOTFS.txt", manifest.getBytes("UTF-8"));
             if (addTraversal) entry(zip, "../escape.txt", new byte[]{1});
         }

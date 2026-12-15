@@ -40,8 +40,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class MainActivity extends Activity {
     private static final int REQUEST_GAME_FOLDER = 101;
     private static final int REQUEST_WINE_ARCHIVE = 102;
+    private static final int REQUEST_XAUTHORITY = 103;
     private static final String PREFS = "retrowin_library";
     private static final String KEY_TREE_URI = "game_tree_uri";
+    private static final String KEY_DISPLAY = "x11_display";
 
     private static final int BG = Color.rgb(8, 10, 14);
     private static final int PANEL = Color.rgb(18, 22, 29);
@@ -51,7 +53,9 @@ public class MainActivity extends Activity {
     private static final int BORDER = Color.rgb(42, 50, 60);
 
     private final ExecutorService scanner = Executors.newSingleThreadExecutor();
+    private final ExecutorService gameExecutor = Executors.newSingleThreadExecutor();
     private final List<GameItem> games = new ArrayList<>();
+    private volatile Process runningGame;
 
     private LinearLayout libraryList;
     private EditText searchInput;
@@ -64,6 +68,8 @@ public class MainActivity extends Activity {
     private TextView folderView;
     private TextView engineView;
     private TextView wineStatusView;
+    private TextView displayView;
+    private TextView launchStatusView;
     private String box86RuntimeStatus = "BOX86 / NOT CHECKED";
 
     static {
@@ -305,6 +311,53 @@ public class MainActivity extends Activity {
         page.addView(testWineButton, testWineParams);
         testWineButton.setOnClickListener(v -> testWineRuntime());
 
+        displayView = text("DISPLAY  /  " + currentDisplay(), 10, MUTED, true);
+        LinearLayout.LayoutParams displayViewParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        displayViewParams.topMargin = dp(18);
+        page.addView(displayView, displayViewParams);
+
+        TextView displaySettingsButton = button("SET DISPLAY ADDRESS", PANEL, TEXT);
+        LinearLayout.LayoutParams displaySettingsParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        displaySettingsParams.topMargin = dp(8);
+        page.addView(displaySettingsButton, displaySettingsParams);
+        displaySettingsButton.setOnClickListener(v -> showDisplaySettings());
+
+        TextView displayHelpButton = button("ANDROID X11 DISPLAY SETUP", PANEL, TEXT);
+        LinearLayout.LayoutParams displayHelpParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        displayHelpParams.topMargin = dp(8);
+        page.addView(displayHelpButton, displayHelpParams);
+        displayHelpButton.setOnClickListener(v -> showDisplayHelp());
+
+        TextView importXAuthorityButton = button("IMPORT XAUTHORITY FILE (OPTIONAL)", PANEL, TEXT);
+        LinearLayout.LayoutParams authParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        authParams.topMargin = dp(8);
+        page.addView(importXAuthorityButton, authParams);
+        importXAuthorityButton.setOnClickListener(v -> chooseXAuthorityFile());
+
+        TextView run2dTestButton = button("RUN WINDOWS 2D WINDOW TEST", GREEN, BG);
+        LinearLayout.LayoutParams run2dParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        run2dParams.topMargin = dp(16);
+        page.addView(run2dTestButton, run2dParams);
+        run2dTestButton.setOnClickListener(v -> runWindows2dTest());
+
+        launchStatusView = text("GAME  /  NOT RUNNING", 10, MUTED, true);
+        LinearLayout.LayoutParams launchStatusParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        launchStatusParams.topMargin = dp(12);
+        page.addView(launchStatusView, launchStatusParams);
+
+        TextView stopGameButton = button("STOP RUNNING GAME", PANEL, TEXT);
+        LinearLayout.LayoutParams stopGameParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        stopGameParams.topMargin = dp(8);
+        page.addView(stopGameButton, stopGameParams);
+        stopGameButton.setOnClickListener(v -> stopRunningGame());
+
         updateWineRuntimeLabel();
 
         View divider = new View(this);
@@ -315,7 +368,7 @@ public class MainActivity extends Activity {
         page.addView(divider, dividerParams);
 
         TextView footer = text(
-                "RETROWIN 32  •  EARLY DEVELOPMENT\nWine runs as 32-bit x86 Linux code through Box86. Graphics, audio and touch input are still separate integration stages.",
+                "RETROWIN 32  •  EXPERIMENTAL WINDOWS RUNTIME\nWindows x86 games run through Wine + Box86. Graphics use a local X11 display. SOUND IS NOT SUPPORTED AND WILL REMAIN DISABLED.",
                 10, MUTED, false
         );
         footer.setLineSpacing(dp(4), 1.0f);
@@ -574,6 +627,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_XAUTHORITY) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                importXAuthority(data.getData());
+            }
+            return;
+        }
+
         if (requestCode == REQUEST_WINE_ARCHIVE) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 installWineRuntime(data.getData());
@@ -609,7 +669,7 @@ public class MainActivity extends Activity {
                 if (root == null || !root.canRead()) {
                     throw new IllegalStateException("This folder cannot be read.");
                 }
-                scanDirectory(root, found, 0);
+                scanDirectory(root, found, 0, root, "");
                 int x86Count = 0;
                 int x64Count = 0;
                 for (GameItem game : found) {
@@ -635,7 +695,8 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void scanDirectory(DocumentFile directory, List<GameItem> found, int depth) {
+    private void scanDirectory(DocumentFile directory, List<GameItem> found, int depth,
+                               DocumentFile sourceRoot, String relativeDirectory) {
         if (depth > 9 || found.size() >= 2500) return;
 
         DocumentFile[] children;
@@ -649,14 +710,19 @@ public class MainActivity extends Activity {
             if (found.size() >= 2500) return;
             try {
                 if (child.isDirectory()) {
-                    scanDirectory(child, found, depth + 1);
+                    String childName = child.getName();
+                    if (childName != null && !childName.isEmpty()) {
+                        scanDirectory(child, found, depth + 1, sourceRoot,
+                                relativeDirectory + childName + "/");
+                    }
                 } else if (child.isFile()) {
                     String filename = child.getName();
                     if (filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".exe")) {
                         Uri executableUri = child.getUri();
                         PeExecutableInspector.PeInfo peInfo = inspectPortableExecutable(executableUri);
                         found.add(new GameItem(
-                                prettyGameName(filename), filename, executableUri, peInfo));
+                                prettyGameName(filename), filename, executableUri,
+                                sourceRoot, relativeDirectory + filename, peInfo));
                     }
                 }
             } catch (SecurityException ignored) {
@@ -821,17 +887,262 @@ public class MainActivity extends Activity {
             engine = "Native ARM32 bridge could not be loaded.";
         }
 
-        new AlertDialog.Builder(this)
+        boolean wineReady = WineRuntimeInstaller.isInstalled(getFilesDir());
+        String message = "Executable found: " + game.filename
+                + "\nDetected type: " + game.peInfo.description
+                + "\n\n" + engine
+                + "\n\n" + box86RuntimeStatus
+                + "\n\nWine32 rootfs: " + (wineReady ? "installed" : "not installed")
+                + "\nDisplay: " + currentDisplay()
+                + "\n\nOnly Windows 32-bit x86 PE32 files can run. RetroWin copies the complete selected game folder into private storage, uses the EXE's own directory as the Wine working directory, and records process output in files/logs."
+                + "\n\nA local X11 display must be running. Sound is intentionally disabled and is not part of this project.";
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
                 .setTitle(game.title)
-                .setMessage("Executable found:\n" + game.filename
-                        + "\nDetected type: " + game.peInfo.description
-                        + "\n\n" + engine
-                        + "\n\n" + box86RuntimeStatus
-                        + "\n\nWine rootfs: " + (WineRuntimeInstaller.isInstalled(getFilesDir())
-                        ? "installed; run the Wine/Box86 test above" : "not installed")
-                        + "\n\nA Windows game still needs successful Wine startup plus Android graphics, audio and input integration. Box86 alone cannot run a Windows PE file.")
-                .setPositiveButton("GOT IT", (dialog, which) -> dialog.dismiss())
+                .setMessage(message);
+        if (game.peInfo.isX86) {
+            dialog.setPositiveButton("INSTALL + RUN", (d, which) -> launchGame(game));
+            dialog.setNeutralButton("DISPLAY HELP", (d, which) -> showDisplayHelp());
+            dialog.setNegativeButton("CANCEL", (d, which) -> d.dismiss());
+        } else {
+            dialog.setPositiveButton("CLOSE", (d, which) -> d.dismiss());
+        }
+        dialog.show();
+    }
+
+    private String currentDisplay() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getString(KEY_DISPLAY, "127.0.0.1:1");
+    }
+
+    private void showDisplaySettings() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        input.setText(currentDisplay());
+        input.setSelection(input.getText().length());
+        new AlertDialog.Builder(this)
+                .setTitle("Local X11 DISPLAY")
+                .setMessage("Use 127.0.0.1:1 for the Termux:X11 loopback bridge.")
+                .setView(input)
+                .setPositiveButton("SAVE", (dialog, which) -> {
+                    String value = input.getText().toString().trim();
+                    if (!value.isEmpty()) {
+                        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                .putString(KEY_DISPLAY, value).apply();
+                        if (displayView != null) displayView.setText("DISPLAY  /  " + value);
+                    }
+                })
+                .setNegativeButton("CANCEL", null)
                 .show();
+    }
+
+    private void showDisplayHelp() {
+        String instructions = "RetroWin uses Wine's X11 graphics driver. Android does not provide an X server to this app, so use Termux:X11 as the local display.\n\n"
+                + "1. Install Termux and the Termux:X11 Android app (both are required; X11 requires Android 7+).\n"
+                + "2. In Termux run:\n"
+                + "pkg install x11-repo termux-x11-nightly socat\n"
+                + "termux-x11 :1 &\n"
+                + "3. In the same Termux session, run this loopback-only bridge:\n"
+                + "socat TCP-LISTEN:6001,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:$TMPDIR/.X11-unix/X1\n"
+                + "4. Open Termux:X11 and leave the server running. In RetroWin keep DISPLAY set to 127.0.0.1:1.\n"
+                + "5. Return here and run the Windows 2D window test.\n\n"
+                + "The TCP bridge is bound only to 127.0.0.1. Do not remove that bind address or expose an unauthenticated X11 server to your Wi-Fi network. If your X server uses an authority cookie, import its Xauthority file in RetroWin.";
+        new AlertDialog.Builder(this)
+                .setTitle("Android display setup")
+                .setMessage(instructions)
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    private void chooseXAuthorityFile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(intent, REQUEST_XAUTHORITY);
+    }
+
+    private void importXAuthority(Uri uri) {
+        gameExecutor.execute(() -> {
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IOException("Cannot open the selected Xauthority file.");
+                File directory = new File(getFilesDir(), "x11");
+                if (!directory.isDirectory() && !directory.mkdirs()) {
+                    throw new IOException("Cannot create the private X11 directory.");
+                }
+                File destination = new File(directory, "Xauthority");
+                File staging = new File(directory, "Xauthority.tmp");
+                try (FileOutputStream output = new FileOutputStream(staging, false)) {
+                    byte[] buffer = new byte[4096];
+                    int count;
+                    long total = 0;
+                    while ((count = input.read(buffer)) != -1) {
+                        total += count;
+                        if (total > 1024L * 1024L) {
+                            throw new IOException("Xauthority file exceeds the 1 MiB safety limit.");
+                        }
+                        output.write(buffer, 0, count);
+                    }
+                    output.flush();
+                }
+                if (!staging.renameTo(destination)) {
+                    staging.delete();
+                    throw new IOException("Cannot activate the Xauthority file.");
+                }
+                runOnUiThread(() -> {
+                    if (launchStatusView != null) launchStatusView.setText("X11  /  AUTHORITY FILE IMPORTED");
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    if (launchStatusView != null) launchStatusView.setText(
+                            "X11 AUTH IMPORT FAILED  /  " + safeMessage(error));
+                });
+            }
+        });
+    }
+
+    private void runWindows2dTest() {
+        gameExecutor.execute(() -> {
+            try {
+                if (runningGame != null && isProcessRunning(runningGame)) {
+                    throw new IOException("Stop the running game before starting the 2D test.");
+                }
+                File sampleDirectory = new File(getFilesDir(), "games/retrowin-2d-smoke");
+                if (!sampleDirectory.isDirectory() && !sampleDirectory.mkdirs()) {
+                    throw new IOException("Cannot create the 2D test directory.");
+                }
+                File executable = new File(sampleDirectory, "retrowin-2d-smoke.exe");
+                try (InputStream input = getAssets().open("samples/retrowin-2d-smoke.exe");
+                     FileOutputStream output = new FileOutputStream(executable, false)) {
+                    byte[] buffer = new byte[32768];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                }
+                File marker = new File(new File(getFilesDir(), "wineprefix32/drive_c"),
+                        "retrowin-2d-smoke.ok");
+                if (marker.exists() && !marker.delete()) {
+                    throw new IOException("Cannot clear the previous 2D test result.");
+                }
+                startGameProcess(sampleDirectory, executable.getName(),
+                        "Windows 2D window test", true);
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    if (launchStatusView != null) launchStatusView.setText(
+                            "2D TEST FAILED  /  " + safeMessage(error));
+                });
+            }
+        });
+    }
+
+    private void launchGame(GameItem game) {
+        gameExecutor.execute(() -> {
+            try {
+                if (!game.peInfo.isX86) {
+                    throw new IOException("This EXE is not a supported Windows 32-bit x86 program.");
+                }
+                if (runningGame != null && isProcessRunning(runningGame)) {
+                    throw new IOException("A game is already running. Stop it before launching another.");
+                }
+                runOnUiThread(() -> {
+                    if (launchStatusView != null) launchStatusView.setText(
+                            "INSTALLING GAME  /  COPYING FILES INTO PRIVATE STORAGE...");
+                });
+                File privateGameDirectory = GameDirectoryInstaller.install(
+                        game.sourceDirectory, getContentResolver(),
+                        new File(getFilesDir(), "games"));
+                startGameProcess(privateGameDirectory, game.relativeExecutablePath, game.title, false);
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    if (launchStatusView != null) launchStatusView.setText(
+                            "GAME START FAILED  /  " + safeMessage(error));
+                });
+            }
+        });
+    }
+
+    private void startGameProcess(File gameDirectory, String executablePath,
+                                  String title, boolean smokeTest) throws Exception {
+        File rootfs = WineRuntimeInstaller.getRoot(getFilesDir());
+        File box86 = new File(new File(getFilesDir(), "runtime"), "box86");
+        File logs = new File(getFilesDir(), "logs");
+        if (!logs.isDirectory() && !logs.mkdirs()) {
+            throw new IOException("Cannot create the private process log directory.");
+        }
+        File logFile = new File(logs, (smokeTest ? "2d-window-" : "game-")
+                + System.currentTimeMillis() + ".log");
+
+        Process process = WineGameLauncher.start(
+                getFilesDir(), rootfs, box86, gameDirectory,
+                executablePath, currentDisplay(), logFile);
+        runningGame = process;
+        runOnUiThread(() -> {
+            if (launchStatusView != null) launchStatusView.setText(
+                    "RUNNING  /  " + title + "\nLOG  /  " + logFile.getAbsolutePath());
+        });
+
+        Thread outputLogger = new Thread(() -> {
+            try (InputStream processOutput = process.getInputStream();
+                 FileOutputStream logOutput = new FileOutputStream(logFile, true)) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = processOutput.read(buffer)) != -1) {
+                    logOutput.write(buffer, 0, count);
+                    logOutput.flush();
+                }
+            } catch (IOException logError) {
+                try (FileOutputStream logOutput = new FileOutputStream(logFile, true)) {
+                    logOutput.write(("\n[RetroWin log capture] " + safeMessage(logError) + "\n")
+                            .getBytes("UTF-8"));
+                } catch (IOException ignored) {
+                    // Preserve the process exit result when storage is full.
+                }
+            }
+        }, "RetroWin-GameLog");
+        outputLogger.setDaemon(true);
+        outputLogger.start();
+
+        int exitCode = process.waitFor();
+        outputLogger.join(4000L);
+        if (runningGame == process) runningGame = null;
+
+        if (smokeTest) {
+            File marker = new File(new File(getFilesDir(), "wineprefix32/drive_c"),
+                    "retrowin-2d-smoke.ok");
+            boolean passed = exitCode == 0 && marker.isFile();
+            String result = passed
+                    ? "WINDOWS 2D TEST PASSED  /  GDI WINDOW + TEXT + SHAPES"
+                    : "WINDOWS 2D TEST FAILED  /  EXIT " + exitCode;
+            runOnUiThread(() -> {
+                if (launchStatusView != null) launchStatusView.setText(
+                        result + "\nLOG  /  " + logFile.getAbsolutePath());
+            });
+        } else {
+            runOnUiThread(() -> {
+                if (launchStatusView != null) launchStatusView.setText(
+                        "GAME EXITED  /  CODE " + exitCode
+                                + "\nLOG  /  " + logFile.getAbsolutePath());
+            });
+        }
+    }
+
+    private boolean isProcessRunning(Process process) {
+        if (process == null) return false;
+        try {
+            process.exitValue();
+            return false;
+        } catch (IllegalThreadStateException stillRunning) {
+            return true;
+        }
+    }
+
+    private void stopRunningGame() {
+        Process process = runningGame;
+        if (process == null || !isProcessRunning(process)) {
+            if (launchStatusView != null) launchStatusView.setText("GAME  /  NO ACTIVE PROCESS");
+            return;
+        }
+        process.destroy();
+        if (launchStatusView != null) launchStatusView.setText("GAME  /  STOP REQUEST SENT");
     }
 
     private String prettyGameName(String filename) {
@@ -912,7 +1223,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        Process process = runningGame;
+        if (process != null && isProcessRunning(process)) process.destroy();
         scanner.shutdownNow();
+        gameExecutor.shutdownNow();
         super.onDestroy();
     }
 
@@ -920,13 +1234,17 @@ public class MainActivity extends Activity {
         final String title;
         final String filename;
         final Uri uri;
+        final DocumentFile sourceDirectory;
+        final String relativeExecutablePath;
         final PeExecutableInspector.PeInfo peInfo;
 
-        GameItem(String title, String filename, Uri uri,
-                 PeExecutableInspector.PeInfo peInfo) {
+        GameItem(String title, String filename, Uri uri, DocumentFile sourceDirectory,
+                 String relativeExecutablePath, PeExecutableInspector.PeInfo peInfo) {
             this.title = title;
             this.filename = filename;
             this.uri = uri;
+            this.sourceDirectory = sourceDirectory;
+            this.relativeExecutablePath = relativeExecutablePath;
             this.peInfo = peInfo;
         }
     }

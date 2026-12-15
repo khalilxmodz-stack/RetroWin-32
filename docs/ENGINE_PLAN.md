@@ -1,34 +1,42 @@
 # ARM32 Windows Game Runtime Plan
 
-RetroWin targets Android's 32-bit ARM ABI (`armeabi-v7a`) and 32-bit x86 Windows games.
+RetroWin targets Android's 32-bit ARM ABI (`armeabi-v7a`) and 32-bit x86 Windows PE32 games.
 
 ## Current components
 
-- Android UI/storage: Java + Android Storage Access Framework.
+- Android UI and SAF storage: Java + AndroidX DocumentFile.
 - JNI bridge: C++.
-- Box86: built from the pinned upstream revision in `runtime/box86.commit`.
-- Box86 variants: NEON dynamic recompiler for capable ARMv7 CPUs and interpreter fallback for ARMv7 CPUs without NEON.
-- CI verifies both Box86 executables are ELF32/ARM before they are packaged into the APK.
-- At app startup, RetroWin extracts the matching binary into its private directory and runs `box86 --version` as a smoke test.
+- Box86: pinned upstream revision, with NEON dynamic-recompiler and interpreter-only ARMv7 builds.
+- Wine32: Debian Bookworm i386 rootfs with glibc loader, Wine modules, built-in Windows DLLs and X11 graphics driver files.
+- PE32 validation: only Intel x86 Windows images are eligible for launching.
+- Game folder import: copies the complete user-selected directory tree into private storage, limits size/depth/file count, checks path traversal and Windows case-insensitive filename collisions, and preserves nested EXE paths.
+- Wine execution: launches Box86 -> Wine -> PE32 EXE with the EXE's parent as the working directory, a private win32 prefix, app-private HOME/TMPDIR, DLL search path, DISPLAY, disabled audio drivers and log redirection.
+- Process monitoring: tracks the active launcher process, displays exit status and log path, and offers a Stop action.
 
-## Important compatibility boundary
+## Graphics design
 
-Box86 translates x86 Linux ELF programs; it is not a Windows PE loader. Wine provides the Windows APIs and must be a 32-bit x86 Linux build that can run through Box86. Box86's official documentation describes this pairing and notes that the x86 Wine libraries must be compatible with the wrapped host libraries. Android also differs from standard ARM Linux distributions, so the Wine package and its dependencies cannot simply be assumed to work on Bionic.
+- The current Android-facing graphics route is Wine's X11 backend: `winex11.drv` plus `winex11.so`.
+- Termux:X11 (Android 7+, its Android app plus Termux companion package) provides the Android-side X server. A loopback-only `socat` TCP listener forwards `127.0.0.1:6001` to Termux's X11 Unix socket. RetroWin sets `DISPLAY=127.0.0.1:1` and verifies the display socket before launching.
+- Optional Xauthority import is available when the selected X server requires an authorization cookie.
+- `tests/windows/retrowin_2d_smoke.c` creates a real Win32 GDI window, draws text and shapes, then writes a marker before closing.
+- CI compiles this EXE and runs it against the bundled Wine32 rootfs under Xvfb. This verifies Wine/X11/GDI on the CI Linux host. Physical Android + Box86 + Termux:X11 still requires manual device verification.
 
-## Runtime milestone now implemented
+## Compatibility boundary and known limitations
 
-- CI assembles a Debian Bookworm i386 rootfs from the wine32:i386 and fonts-wine package dependency closure.
-- The rootfs includes wine, the i386 ELF loader, Wine Unix modules and built-in Windows DLLs.
-- CI validates the i386 ELF machine and runs wine --version on its x86-64 host using the extracted i386 loader.
-- The APK imports the rootfs ZIP into app-private storage, rejects path traversal and duplicate entries, limits extraction to 2 GiB and checks the Wine loader SHA-256.
-- The app constructs the Box86 environment and runs a device-side wine --version smoke test with a private prefix.
+Box86 translates x86 Linux ELF programs; it does not load Windows PE files. Wine provides the Windows API compatibility layer and is itself a 32-bit x86 Linux process that runs through Box86. Debian's x86 Linux userspace is not the same as Android's Bionic userspace, so the runtime is device-dependent and must be tested on actual ARM32 hardware.
 
-## Remaining runtime work
+- The in-app 2D test checks a simple GDI/X11 window, not DirectDraw, Direct3D, GPU acceleration or every Win32 API.
+- Touch-to-mouse/keyboard/gamepad mapping is not implemented yet.
+- 3D graphics and game compatibility are not guaranteed.
+- Only Windows PE32/i386 executables are supported by the current launch route.
+- **Audio is permanently out of scope for this project.** No sound output, music, sound effects or audio integration will be implemented; Wine audio drivers and DirectSound are disabled.
 
-1. Confirm the device-side Box86/Wine smoke test on multiple physical ARM32 phones and fix any missing wrapped or emulated libraries.
-2. Add a minimal Windows GUI test program and connect Wine's windowing path to an Android Surface/OpenGL ES renderer.
-3. Add audio routing and touch-to-mouse/keyboard/gamepad input.
-4. Only after the GUI test passes, enable controlled EXE launching and begin testing Half-Life and Counter-Strike 1.6.
-5. Assess GTA Vice City, GTA San Andreas and Red Alert separately after the initial 2D/3D rendering path is stable.
+## Next technical milestones
 
-Do not expose a Play button as working until a Windows PE executable has successfully launched through Wine on a physical 32-bit ARM device.
+1. Verify the device Wine startup check and 2D GDI test on multiple physical ARM32 devices.
+2. Add touch-to-mouse and keyboard mapping suitable for desktop-style game windows.
+3. Improve window sizing, focus handling and orientation behavior for X11 windows.
+4. Profile 2D game compatibility and stability before attempting DirectDraw/Direct3D titles.
+5. Test individual games and document exact working configurations.
+
+Do not describe a game as confirmed playable until it has been launched and exercised on physical 32-bit ARM Android hardware.
