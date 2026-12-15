@@ -37,7 +37,7 @@ The script resolves packages from Debian's signed APT repositories, extracts the
 Wine is started as a 32-bit x86 Linux process through Box86. The app configures:
 
 - `BOX86_LD_LIBRARY_PATH` and `BOX86_PATH` for the rootfs.
-- `WINEDLLPATH` for Wine's Windows and Unix DLL/module directories.
+- `WINEDLLPATH=/usr/lib/i386-linux-gnu/wine`; Wine selects `i386-windows` for PE builtins and `i386-unix` for Unix modules below this base directory.
 - `WINESERVER=/usr/lib/wine/wineserver32` to force Debian's 32-bit i386 server.
 - A private `WINEPREFIX` with `WINEARCH=win32`.
 - App-private `HOME`, `TMPDIR` and `XDG_CACHE_HOME`.
