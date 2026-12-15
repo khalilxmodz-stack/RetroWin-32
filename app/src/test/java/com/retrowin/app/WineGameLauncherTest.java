@@ -32,6 +32,7 @@ public class WineGameLauncherTest {
 
         assertEquals(prefix.getAbsolutePath(), environment.get("WINEPREFIX"));
         assertEquals("win32", environment.get("WINEARCH"));
+        assertEquals(new File(wineLib, "wineserver32").getAbsolutePath(), environment.get("WINESERVER"));
         assertEquals("127.0.0.1:0", environment.get("DISPLAY"));
         assertTrue(environment.get("BOX86_LD_LIBRARY_PATH").contains(
                 new File(root, "usr/lib/i386-linux-gnu/wine/i386-unix").getAbsolutePath()));
